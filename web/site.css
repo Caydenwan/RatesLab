@@ -1,0 +1,28 @@
+/* MarketRiskLab additions on top of the shared RiskPath styles */
+.links { display: flex; gap: 14px; font-size: 13px; }
+.controls.mr { grid-template-columns: 1.4fr 1fr; }
+.controls label, .ctrl-row label { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.ctrl-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpis.four .kpi strong { font-size: clamp(22px, 2.6vw, 28px); }
+.kpi .swatch { margin-right: 6px; }
+.table.score td { vertical-align: middle; }
+.table.score th { vertical-align: bottom; }
+td.selcol { background: #f4f8fd; }
+html { scroll-behavior: smooth; }
+section[id], .card[id] { scroll-margin-top: 80px; }
+@media (max-width: 860px) {
+  .controls.mr { grid-template-columns: 1fr; }
+  .kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .links a:first-child { display: none; }
+}
+@media (max-width: 640px) { .tabs { display: none; } }
+.divbar { position: relative; height: 12px; background: #f4f4f6; border-radius: 3px; }
+.divbar::after { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 18px; background: #c7c7cc; }
+.divbar span { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+.divbar span.neg { background: #d0393a; }
+.divbar span.pos { background: #1b64be; }
+.callout { background: #f6f8fb; border-left: 3px solid #257de0; padding: 14px 16px; border-radius: 10px; font-size: 14px; line-height: 1.6; color: var(--text); }
+.grid3 .kpi strong { font-size: clamp(20px, 2.4vw, 26px); }
+@media (max-width: 860px) { .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); } }
+.grid2 > div { min-width: 0; }
