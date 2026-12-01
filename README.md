@@ -1,69 +1,100 @@
 # RatesLab
 
-**Fixed Income Quantitative Research & Pricing Engine** | v0.1.0
+**Treasury curve and interest rate risk engine: curve construction, factor analysis, out-of-sample hedging and bank IRRBB, on 36 years of daily U.S. Treasury data.**
 
-**[Open interactive research workbench](https://rateslab-workbench.vercel.app)** — browser-based controls, charts and calculations; no local installation required.
-### Market-data provenance
+**[Live results site](https://rateslab-workbench.vercel.app/)** · Independent research project, Duke University, Fuqua School of Business. Author: Yunhao (Cayden) Wan.
 
-Bond Explorer includes a verified official Treasury observation dated 2026-11-25, and 2026-11-24 for comparison, from [U.S. Treasury Daily Treasury Par Yield Curve Rates](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?field_tdr_date_value_month=202611&type=daily_treasury_yield_curve). Refresh attempts the Treasury monthly CSV endpoint directly; if browser access fails, the dated official observation remains visible and official CSV import is available. No automatic synthetic fallback, API key, or paid data backend. Imported CSV provenance is not independently authenticated. Treasury constant-maturity par yields are benchmark rates, not individual security prices, zero rates or OIS swap quotes. The OIS research lab continues to use explicitly synthetic inputs.
+## Questions
 
-### Interactive modes
+1. How well can a smooth model (Nelson-Siegel-Svensson) describe the Treasury curve compared with an exact bootstrap?
+2. How many factors drive daily curve moves, and are they stable across rate regimes?
+3. Is a parallel DV01 hedge enough for a mortgage-like book, or do you need key-rate or factor hedges? Tested out of sample on real daily curve moves.
+4. What does the curve imply for a bank's economic value and earnings under the six Basel IRRBB shocks, and how much does the answer depend on deposit assumptions?
 
-- **Bond Explorer (default):** instant, browser-native fixed-coupon bond pricing. Default inputs use the selected maturity's published U.S. Treasury par yield as both coupon and yield for a hypothetical par bond. Custom coupon and yield are optional. Explore exact price changes under yield shocks, annual coupon income, Macaulay/modified duration, finite-difference DV01 and contractual cash flows. Assumes pricing on a coupon date, no call or default, and no accrued interest. This is a flat-yield educational calculator, not a yield-curve calibration.
-- **Portfolio Lab:** the existing Python deposit/OIS curve, exact portfolio repricing, zero-node risk and swap hedging engine, with guided scenario explanations, true maturity spacing, signed P&L bars, and before/after hedge comparisons. Illustrative quotes are explicitly identified; no Treasury yields are substituted for OIS quotes. First custom run loads Pyodide; initial results are the checked-in synthetic example.
+## Data
 
-The interface uses blue for valuation, green/red for signed price changes, and amber for rate sensitivity. Both modes run in the browser, require no API key or paid service, and do not model transaction costs, margin, liquidity, tax or credit losses.
+Daily Treasury constant-maturity par yields from the Federal Reserve H.15 release via FRED (public domain): 1M, 3M, 6M, 1Y, 2Y, 3Y, 5Y, 7Y, 10Y, 20Y, 30Y from January 1990. Downloaded weekly by GitHub Actions into [data/](data/). Points up to 1 year are treated as zero-coupon bond-equivalent yields, longer points as semiannual par bonds.
 
+## Findings
 
+1. **Bootstrap is exact, NSS is smooth, and you need both.** The bootstrap reprices every input exactly and matches QuantLib to 1e-10 in discount factors, but its forward curve jumps at each input tenor. Six-parameter NSS misses the inputs by a median of about 3 bp (95th percentile about 7 bp) but gives a smooth forward curve. Use the bootstrap to price, NSS to describe and simulate.
+2. **Three factors explain about 97% of daily moves.** Level about 81%, slope about 10%, curvature about 5%. The structure is stable: level's share ranges from 78% (2008-2015, rates near zero, when the short end could not move) to 85% (2022 onward).
+3. **A parallel DV01 hedge leaves about 13% of the risk.** A $100M 20-year amortizing loan pool hedged with one 10-year Treasury keeps 13% of its daily P&L volatility (15% in 2008). Key-rate hedging with 2, 5, 10 and 20-year bonds leaves under 2%. A three-factor PCA hedge does almost as well in calm markets but leaves 10% in 2008 and spikes in 1998 and 2009: factor loadings estimated on the previous three years do not describe a crisis. All three hedges use about the same gross notional, so the better hedge is not more expensive.
+4. **The stylized bank fails the Basel outlier test.** With deposits modelled at a 4-year average life and 35% beta, a 200 bp parallel rise cuts economic value of equity by about 27% of Tier 1 capital, above the 15% supervisory outlier threshold, while 12-month net interest income rises. Earnings and value point in opposite directions. Rebuilding the same bank on the end-2021 curve and revaluing it on the October 2022 curve loses about $570M of economic value, roughly half of Tier 1: the mechanism behind the 2023 regional bank stress.
+5. **Deposit assumptions move the answer as much as the shock does.** Lengthening core deposit life from 2 to 5 years shrinks the parallel-up loss in economic value from about 35% to 25% of Tier 1. Raising deposit beta from 0.2 to 0.7 turns the 12-month earnings effect of the same shock from a gain of about $34M into a loss of about $21M. These two inputs are judgment calls in every bank, which is why model validators focus on them.
 
-Independent research project — prototype, not a production valuation or trading system.
+## Results
 
-RatesLab investigates whether parallel-DV01 neutrality is sufficient to hedge curve-shape risk. It builds a simplified USD discount curve from synthetic deposit and OIS par quotes, prices a fixed-income book, measures both zero-node and market-quote sensitivities, and compares single-tenor and multi-tenor swap hedges under six deterministic shocks.
+<!-- results:start -->
+*Data 1990-01-02 to 2026-11-27 (9,232 days). Regenerated by GitHub Actions.*
 
-## Reproduce
+**Curves.** Bootstrap reprices every input (error below 1e-9 bp). Nelson-Siegel-Svensson fit error (weekly, all history): median 3.2 bp, 95th percentile 7.2 bp.
 
-Python 3.10 or newer. No API keys or paid feeds are required.
+**Principal components of daily yield changes** (share of variance)
+
+| Period | Days | Level | Slope | Curvature |
+|---|---:|---:|---:|---:|
+| Full sample | 8,292 | 81.3% | 10.4% | 5.1% |
+| 1994-2007 | 3,502 | 82.8% | 10.7% | 3.7% |
+| 2008-2015 (near zero rates) | 2,003 | 78.3% | 12.6% | 5.7% |
+| 2016-2021 | 1,501 | 82.6% | 8.3% | 4.7% |
+| 2022-now (hiking and after) | 1,225 | 85.4% | 8.3% | 3.6% |
+
+**Out-of-sample hedge test** (USD 100 million 20-year level-payment fixed-rate loan pool at 5%; daily P&L from curve moves, 1996-10-02 to 2026-11-27)
+
+| Period | Unhedged | Parallel DV01 (10Y only) | Key-rate DV01 (2/5/10/20Y) | PCA, 3 factors (2/5/10/20Y) |
+|---|---:|---:|---:|---:|
+| Full sample | $545k | $71k (13.0%) | $9k (1.6%) | $29k (5.4%) |
+| 2008 crisis | $878k | $128k (14.6%) | $18k (2.1%) | $90k (10.2%) |
+| 2013 taper tantrum | $564k | $65k (11.6%) | $10k (1.7%) | $10k (1.8%) |
+| COVID 2020 | $1,105k | $140k (12.7%) | $13k (1.1%) | $30k (2.7%) |
+| 2022 hiking cycle | $707k | $88k (12.5%) | $8k (1.2%) | $15k (2.1%) |
+
+Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M.
+
+**IRRBB, stylized $10B bank** (curve as of 2026-11-27; Tier 1 1.20B)
+
+| Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |
+|---|---:|---:|---:|
+| Parallel up | -329.3M | -27.5% | 16.8M |
+| Parallel down | 409.4M | 34.1% | -16.8M |
+| Steepener | -161.2M | -13.4% | -17.3M |
+| Flattener | 95.4M | 8.0% | 21.0M |
+| Short rates up | -66.1M | -5.5% | 26.0M |
+| Short rates down | 68.7M | 5.7% | -26.0M |
+
+Parallel-up Delta EVE by core deposit life: 2y -419.8M, 3y -369.8M, 4y -329.3M, 5y -296.4M.
+Parallel-up Delta NII by deposit beta: 0.2 33.7M, 0.35 16.8M, 0.5 -0.1M, 0.7 -21.0M.
+
+Historical replay: the same bank built on the 2021-12-31 curve, revalued on the 2022-10-31 curve: Delta EVE -571.0M.
+<!-- results:end -->
+
+![Curves](outputs/figures/curves.png)
+![PCA](outputs/figures/pca.png)
+![Hedging](outputs/figures/hedging.png)
+
+## Method
+
+| Module | What it does |
+|---|---|
+| [treasury.py](rateslab/treasury.py) | FRED download of the 11 constant-maturity series |
+| [curves.py](rateslab/curves.py) | Par-yield bootstrap on a semiannual grid; Nelson-Siegel-Svensson least-squares fit to par yields |
+| [risk.py](rateslab/risk.py) | Cash-flow valuation; first-order exposure to any zero-curve shift shape (parallel, triangular key rates, principal components) |
+| [pca.py](rateslab/pca.py) | Principal components of daily yield changes with fixed sign conventions; rolling explained variance |
+| [hedging.py](rateslab/hedging.py) | Walk-forward hedge test: hedge ratios from day t, P&L from the day t+1 curve, no carry or roll |
+| [irrbb.py](rateslab/irrbb.py) | Stylized balance sheet, six Basel standardised shocks with the post-shock floor, Delta EVE and Delta NII |
+| [study.py](rateslab/study.py) | Runs everything; writes outputs/, the website data and the tables above |
+| [core.py](rateslab/core.py), [experiment.py](rateslab/experiment.py) | Earlier synthetic OIS curve lab, kept as a method demo ([notes](reports/README_synthetic_ois.md)) |
+
+Tests ([tests/](tests/)): bootstrap repricing and QuantLib cross-check, NSS recovery, forward-curve identity, key rates summing to parallel, exact key-rate neutrality, PCA factor recovery, Basel shock shapes and floor, EVE of a matched balance sheet.
 
 ```bash
-python -m venv .venv
-# macOS/Linux
-source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e '.[test]'
 python -m pytest -q
-python -m rateslab.experiment
+python -m rateslab.treasury
+python -m rateslab.study
 ```
 
-The last command writes CSV, JSON and PNG outputs under `outputs/`. The experiment is deterministic, without randomized inputs. GitHub Actions is configured to run tests and save regenerated outputs as artifacts.
+## Limitations
 
-## Results: synthetic experiment, not historical performance
-
-| Metric | Unhedged | 10Y hedge | Multi-tenor hedge |
-|---|---:|---:|---:|
-| Parallel DV01 (USD/bp) | 8,800.40 | 0.00 | 46.86 |
-| Key-rate DV01 L2 (USD/bp) | 4,821.30 | 4,389.59 | 39.13 |
-| Worst loss among six shocks (USD) | 835,220 | 83,815 | 4,628 |
-
-Ten input quotes reprice to a maximum absolute error of 7.01e-11 bp. The multi-tenor hedge reduces key-rate risk norm by 99.19% in this particular synthetic book. The comparison does not imply future performance, executable pricing, or general hedge effectiveness.
-
-See [stress P&L](outputs/stress.csv) and [curve calibration](outputs/curve.csv).
-
-## Structure
-
-```text
-rateslab/core.py          # curve, instruments, risk and hedging
-rateslab/experiment.py    # deterministic experiment and figures
-data/synthetic_ois.csv    # artificial inputs (rates in decimal)
-tests/test_core.py        # 18 unit and numerical validation tests
-outputs/                 # machine-readable results; plots generated on run
-reports/research.md       # research methods, results and limitations
-pyproject.toml            # package and dependencies
-```
-
-## Conventions and limitations
-
-Spot-start, single-curve OIS, annual fixed leg, simplified year fractions, no holiday calendar, accrued interest, settlement/payment lags, daily fixings, CSA differences, credit/funding spreads, transaction costs or margin. The bond value is an illustrative present value at a coupon date, not an executable Treasury quote. Zero-node risk and rebootstrap quote risk are intentionally separate. The hedge is unconstrained least squares on zero-node DV01, not a tradable portfolio recommendation. All inputs are synthetic; no external model validation has been performed.
-
-Public data plan: NY Fed SOFR fixings and FRED Treasury constant-maturity series for context; a documented source of OIS par instruments is required for empirical OIS calibration. SOFR fixings and Treasury par yields are not substitutes for an OIS term structure. QuantLib date/convention benchmark, alternative interpolation, historical tests, Nelson-Siegel-Svensson and Hull-White calibration remain open research tasks.
-
-See [research report](reports/research.md).
+Constant-maturity par yields are benchmark rates, not traded bond prices; the curve ignores on-the-run premia, repo specialness and the Treasury-SOFR basis. The hedge test measures pure curve-move P&L with no carry, roll-down, transaction costs or bid-ask. The bank is stylized: balance-sheet mix, deposit behaviour, prepayment speed and Tier 1 are assumptions chosen to be typical, not calibrated to a real bank; NII uses a simple repricing-gap approximation with a constant balance sheet. Not investment advice.

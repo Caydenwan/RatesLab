@@ -14,6 +14,7 @@ jobs:
       - run: python -m pip install -e '.[test]'
       - run: python -m pytest -q
       - run: python -m rateslab.experiment
+      - run: python -m rateslab.study
       - uses: actions/upload-artifact@v4
         with:
           name: experiment-python-${{ matrix.python-version }}
