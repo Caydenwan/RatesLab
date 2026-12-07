@@ -13,6 +13,7 @@ import pandas as pd
 
 from . import hedging, irrbb
 from .curves import GRID, bootstrap_par, fit_nss, par_yield
+from .risk import par_bond
 from .pca import PCA_TENORS, daily_changes_bp, pca, rolling_explained
 from .treasury import TENORS, load
 
@@ -114,6 +115,89 @@ def irrbb_section(par: pd.DataFrame) -> dict:
                             'curve_change_bp': {c: r((d1[c] - d0[c]) * 1e4, 1) for c in par.columns}}}
 
 
+SHOCK_KNOTS = (0.25, 2.0, 5.0, 10.0, 30.0)
+DEPOSIT_LIVES = (2.0, 3.0, 4.0, 5.0)
+
+
+def g(x, n=8):
+    """Round to n significant digits (keeps cash-flow PVs exact enough for the browser to reprice)."""
+    return float(f'{float(x):.{n}g}')
+
+
+def _flows(cf, curve) -> dict:
+    """Cash flows as the browser needs them: time, PV today and today's zero rate (bp) at that time."""
+    t = np.asarray(cf.times, float)
+    z = curve.zero(np.minimum(np.maximum(t, 1e-6), curve.times[-1])) * 1e4
+    return {'t': [g(x, 7) for x in t], 'w': [g(x) for x in cf.amounts * curve.df(t)], 'z': [g(x, 7) for x in z]}
+
+
+def _zero_bp(curve, t) -> float:
+    return float(curve.zero(min(max(t, 1e-6), curve.times[-1])) * 1e4)
+
+
+def shocklab_section(par: pd.DataFrame) -> dict:
+    """Everything the browser needs to reprice the bank and the hedge book under any curve shock.
+
+    The page applies the same rule as rateslab.irrbb: shifted PV = sum(PV_i * exp(-s(t_i) * 1e-4 * t_i)),
+    with the Basel post-shock floor. `check` holds the Python results for the preset shocks so the
+    page and the tests can confirm the browser reproduces them.
+    """
+    tenors = np.array([TENORS[c] for c in par.columns])
+    curve = bootstrap_par(tenors, par.iloc[-1].to_numpy())
+    a = irrbb.BankAssumptions()
+    items = irrbb.balance_sheet(curve, a)
+    payload = []
+    for it in items:
+        row = {'item': it.name, 'side': it.side, 'balance': g(it.balance), 'tau': it.reprice_tau, 'share': it.reprice_share,
+               'beta': it.beta, 'z_tau': g(_zero_bp(curve, it.reprice_tau), 7), 'flows': _flows(it.flows, curve)}
+        if it.name.startswith('Non-maturity deposits, core'):
+            row['beta_rule'] = 'deposit'
+            row['flows_by_life'] = {f'{L:g}': _flows(irrbb.runoff(it.balance, a.deposit_rate, L), curve) for L in DEPOSIT_LIVES}
+        elif it.name.startswith('Non-maturity deposits, non-core'):
+            row['beta_rule'] = 'deposit_noncore'
+        payload.append(row)
+
+    # 2022 move: change in zero rates between the end-2021 and end-Oct-2022 curves, applied to today's curve
+    d0, d1 = par.loc[:'2021-12-31'].iloc[-1], par.loc[:'2022-10-31'].iloc[-1]
+    c0, c1 = bootstrap_par(tenors, d0.to_numpy()), bootstrap_par(tenors, d1.to_numpy())
+    mgrid = np.round(np.arange(0.25, 30.01, 0.25), 4)
+    move = [g((_zero_bp(c1, t) - _zero_bp(c0, t)), 6) for t in mgrid]
+
+    # Hedge book on today's curve, with today's hedge ratios (PCA on the last 750 days)
+    clean = par.dropna(subset=PCA_TENORS)
+    loadings = pca((clean[PCA_TENORS].diff() * 1e4).iloc[-hedging.PCA_WINDOW:])['loadings']
+    bk = hedging.book()
+    inst = [par_bond(curve, m) for m in hedging.HEDGE_TENORS]
+    hr = hedging.hedge_ratios(curve, bk, inst, loadings)
+
+    def move_shift(t):
+        return np.interp(np.asarray(t, float), mgrid, move)
+
+    presets = {**irrbb.SHOCKS, 'move_2022': move_shift}
+    base_eve = irrbb.eve(items, curve)
+    check = {}
+    for k, f in presets.items():
+        s = irrbb.floored_shift(curve, f)
+        hedge = {}
+        dbook = bk.shifted_pv(curve, s) - bk.pv(curve)
+        dinst = np.array([x.shifted_pv(curve, s) - x.pv(curve) for x in inst])
+        for m in hedging.METHODS:
+            hedge[m] = r(dbook + hr[m] @ dinst, 0)
+        check[k] = {'delta_eve': r(irrbb.eve(items, curve, s) - base_eve, 0), 'delta_nii': r(irrbb.nii_change(items, s), 0), 'hedge': hedge,
+                    'at_knots_bp': [r(s(t), 2) for t in SHOCK_KNOTS]}
+    return {
+        'as_of': par.index[-1].strftime('%Y-%m-%d'), 'tier1': 0.15 * a.size * 0.8, 'limit_pct_tier1': -0.15,
+        'sizes_bp': irrbb.SIZES, 'knots': list(SHOCK_KNOTS), 'deposit_lives': list(DEPOSIT_LIVES),
+        'assumptions': {'deposit_core_life': a.deposit_core_life, 'deposit_beta': a.deposit_beta},
+        'items': payload, 'base_eve': r(base_eve, 0),
+        'move_2022': {'from': d0.name.strftime('%Y-%m-%d'), 'to': d1.name.strftime('%Y-%m-%d'), 'grid': mgrid.tolist(), 'bp': move},
+        'hedge': {'book': _flows(bk, curve), 'instruments': [_flows(x, curve) for x in inst], 'tenors': list(hedging.HEDGE_TENORS),
+                  'ratios': {m: [g(v) for v in hr[m]] for m in hedging.METHODS}, 'names': hedging.METHOD_NAMES, 'order': list(hedging.METHODS),
+                  'notional': hedging.NOTIONAL},
+        'check': check,
+    }
+
+
 def figures(site: dict) -> None:
     import matplotlib
     matplotlib.use('Agg')
@@ -210,8 +294,10 @@ def main() -> None:
     print('hedging done')
     site['irrbb'] = irrbb_section(par)
     print('irrbb done')
+    site['shocklab'] = shocklab_section(par)
+    print('shock lab done')
     (WEB / 'site.json').write_text(json.dumps(site, separators=(',', ':')))
-    (OUT / 'summary.json').write_text(json.dumps({k: v for k, v in site.items() if k != 'curves'} | {'curves': {k: v for k, v in site['curves'].items() if k not in ('nss_rmse_history',)}}, indent=1))
+    (OUT / 'summary.json').write_text(json.dumps({k: v for k, v in site.items() if k not in ('curves', 'shocklab')} | {'curves': {k: v for k, v in site['curves'].items() if k not in ('nss_rmse_history',)}}, indent=1))
     figures(site)
     md = readme_tables(site)
     (OUT / 'RESULTS.md').write_text(md + '\n')

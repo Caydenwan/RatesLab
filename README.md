@@ -23,6 +23,11 @@ Daily Treasury constant-maturity par yields from the Federal Reserve H.15 releas
 4. **The stylized bank fails the Basel outlier test.** With deposits modelled at a 4-year average life and 35% beta, a 200 bp parallel rise cuts economic value of equity by about 27% of Tier 1 capital, above the 15% supervisory outlier threshold, while 12-month net interest income rises. Earnings and value point in opposite directions. Rebuilding the same bank on the end-2021 curve and revaluing it on the October 2022 curve loses about $570M of economic value, roughly half of Tier 1: the mechanism behind the 2023 regional bank stress.
 5. **Deposit assumptions move the answer as much as the shock does.** Lengthening core deposit life from 2 to 5 years shrinks the parallel-up loss in economic value from about 35% to 25% of Tier 1. Raising deposit beta from 0.2 to 0.7 turns the 12-month earnings effect of the same shock from a gain of about $34M into a loss of about $21M. These two inputs are judgment calls in every bank, which is why model validators focus on them.
 
+## Reports and shock lab
+
+- **[ALCO memo (PDF)](reports/RatesLab_ALCO_Memo.pdf)**, 3 pages, in the format a bank treasury sends its Asset-Liability Committee: the quarter's curve moves, EVE and NII under the six Basel shocks against the 15% outlier test, what drives the loss, deposit-assumption sensitivity, a sized pay-fixed swap hedge compared across 5, 7 and 10-year tenors, and a 2022 replay. Rebuilt from the data by `python reports/alco/build.py`.
+- **[Shock lab](https://rateslab-workbench.vercel.app/#shocklab)** on the site: pick a Basel shock, replay the 2022 move on today's curve, or drag the curve at 3M/2Y/5Y/10Y/30Y, and change core deposit life and beta. The browser reprices every cash flow of the bank and of the hedge book ([web/shocklab.js](web/shocklab.js)); `tests/test_shocklab.py` checks it matches the Python study for every preset to within $1.
+
 ## Results
 
 <!-- results:start -->
