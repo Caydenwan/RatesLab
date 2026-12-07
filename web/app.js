@@ -214,7 +214,7 @@ function methodHtml() {
     P&L: the same cash flows revalued on the next day's curve.</p></details>
     <details class="method"><summary>IRRBB</summary><p>Balance sheet (share of $10B): cash 5%; Treasury ladder 1-10Y 20%; 30-year fixed mortgages 25% (CPR ${pct(a.mortgage_cpr, 0)}); floating commercial loans 40%; 5-year fixed CRE 10%; non-maturity deposits 60% (core share ${pct(a.deposit_core_share, 0)}, core average life ${a.deposit_core_life} years, beta ${a.deposit_beta}); time deposits 15%; 3-month wholesale funding 10%; equity 15%; Tier 1 = 80% of equity.
     Shocks follow the BCBS 2016 standard with the post-shock floor. Delta NII uses a repricing gap with a constant balance sheet. All balance-sheet inputs are illustrative assumptions.</p></details>
-    <details class="method"><summary>Data and limitations</summary><p>${esc(D.meta.source)}. Constant-maturity yields are benchmark rates, not traded prices; no on-the-run premia, repo or Treasury-SOFR basis. Hedge P&L excludes carry, roll and costs. Independent research project, Duke University, Fuqua School of Business. Not investment advice.</p></details>`;
+    <details class="method"><summary>Data and limitations</summary><p>${esc(D.meta.source)}. Constant-maturity yields are benchmark rates, not traded prices; no on-the-run premia, repo or Treasury-SOFR basis. Hedge P&L excludes carry, roll and costs. Independent research by Yunhao (Cayden) Wan. Not investment advice.</p></details>`;
 }
 
 fetch('./data/site.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw Error('Could not load data'); return r.json(); })

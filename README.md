@@ -2,7 +2,7 @@
 
 **Treasury curve and interest rate risk engine: curve construction, factor analysis, out-of-sample hedging and bank IRRBB, on 36 years of daily U.S. Treasury data.**
 
-**[Live results site](https://rateslab-workbench.vercel.app/)** · Independent research project, Duke University, Fuqua School of Business. Author: Yunhao (Cayden) Wan.
+**[Live results site](https://rateslab-workbench.vercel.app/)** · Independent research by Yunhao (Cayden) Wan.
 
 ## Questions
 
