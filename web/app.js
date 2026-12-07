@@ -84,11 +84,13 @@ function render() {
       <div><h3>Deposit beta drives NII</h3><p class="sub">Parallel +200 bp, 12-month income, by deposit pass-through.</p><div id="sens-nii"></div></div></div>
     <div class="callout mt" id="replay"></div></div>
 
+  ${labHtml()}
+
   <div class="card" id="method"><h2>Method</h2>${methodHtml()}</div>`;
 
   bindSegs('cview', v => { state.curveView = v; drawCurve(); });
   bindSegs('hperiod', v => { state.period = v; drawHedgeTable(); });
-  drawCurve(); drawPCA(); drawHedgeTable(); drawHedgeRoll(); drawIRRBB();
+  drawCurve(); drawPCA(); drawHedgeTable(); drawHedgeRoll(); drawIRRBB(); initLab();
 }
 
 function drawCurve() {
@@ -202,6 +204,127 @@ function drawIRRBB() {
   $('#replay').innerHTML = `<b>Historical replay, 2022.</b> The same bank built on the ${rp.from} curve and revalued on the ${rp.to} curve loses
     <b>${money(rp.delta_eve)}</b> of economic value (${pct(rp.delta_eve / i.tier1, 0)} of Tier 1). The 2Y yield rose ${bp(rp.curve_change_bp['2Y'])} and the 10Y ${bp(rp.curve_change_bp['10Y'])}.
     Long fixed-rate assets funded by deposits: the mechanism behind the 2023 regional bank stress.`;
+}
+
+// ---------------------------------------------------------------- shock lab
+// Every number below is recomputed in the browser by web/shocklab.js from cash flows in site.json.
+const LAB_PRESETS = [['parallel_up', 'Parallel up'], ['parallel_down', 'Parallel down'], ['steepener', 'Steepener'], ['flattener', 'Flattener'],
+  ['short_up', 'Short up'], ['short_down', 'Short down'], ['move_2022', '2022 move'], ['custom', 'Custom']];
+const KNOT_LABELS = ['3M', '2Y', '5Y', '10Y', '30Y'];
+const lab = {preset: 'parallel_up', knots: [], life: null, beta: null, view: 'shift'};
+
+function labHtml() {
+  const L = D.shocklab;
+  if (!L) return '';
+  return `<div class="card" id="shocklab"><h2>Shock lab</h2>
+    <p class="sub">Pick a Basel shock, replay the 2022 move on today's curve, or drag the curve yourself. Your browser reprices every cash flow of the bank and of the
+    $100M hedge book with the same formulas as the Python study. The tests check that both give the same answer for every preset, to within $1.</p>
+    ${segs('labpreset', LAB_PRESETS, lab.preset)}
+    <div class="lab">
+      <div class="lab-ctrl">
+        <h3>Shift by maturity, bp</h3><p class="sub">Linear between the points. The Basel floor is applied after.</p>
+        ${L.knots.map((t, k) => `<div class="knot"><label for="knot${k}">${KNOT_LABELS[k]}</label><input type="range" id="knot${k}" min="-500" max="500" step="5"><output id="knotv${k}"></output></div>`).join('')}
+        <h3 class="mt">Deposit assumptions</h3>
+        <div class="knot"><label>Core deposit life</label>${segs('lablife', L.deposit_lives.map(x => [String(x), x + 'y']), String(L.assumptions.deposit_core_life))}</div>
+        <div class="knot"><label for="labbeta">Deposit beta</label><input type="range" id="labbeta" min="0" max="1" step="0.05"><output id="labbetav"></output></div>
+        <button class="btn link" id="labreset">Reset to the base case</button>
+      </div>
+      <div class="lab-out">${segs('labview', [['shift', 'Shift applied'], ['curve', 'Zero curve']], lab.view)}<div id="labchart" class="chart"></div></div>
+    </div>
+    <div class="kpis four mt" id="labkpis"></div>
+    <div class="grid2 mt"><div><h3>Economic value by item</h3><p class="sub">Liabilities that lose value help equity.</p><div id="labitems"></div></div>
+      <div><h3>The hedge book under this shock</h3><p class="sub" id="labhedge-sub"></p><div id="labhedge"></div></div></div>
+    <p class="note" id="labnote"></p></div>`;
+}
+
+function labSpec() { return lab.preset === 'custom' ? {knots: lab.knots} : {preset: lab.preset}; }
+
+function labSetPreset(p) {
+  const L = D.shocklab;
+  lab.preset = p;
+  if (p !== 'custom') { const f = ShockEngine.shape(L, {preset: p}); lab.knots = L.knots.map(t => Math.round(f(t))); }
+  $('#labpreset').querySelectorAll('.seg').forEach(s => s.classList.toggle('on', s.dataset.v === p));
+  L.knots.forEach((t, k) => { $('#knot' + k).value = lab.knots[k]; });
+  labUpdate();
+}
+
+function initLab() {
+  const L = D.shocklab;
+  if (!L || !window.ShockEngine) return;
+  lab.life = L.assumptions.deposit_core_life; lab.beta = L.assumptions.deposit_beta;
+  $('#labbeta').value = lab.beta;
+  bindSegs('labpreset', v => labSetPreset(v));
+  bindSegs('lablife', v => { lab.life = +v; labUpdate(); });
+  bindSegs('labview', v => { lab.view = v; labUpdate(); });
+  L.knots.forEach((t, k) => $('#knot' + k).addEventListener('input', e => {
+    lab.knots[k] = +e.target.value;
+    if (lab.preset !== 'custom') { lab.preset = 'custom'; $('#labpreset').querySelectorAll('.seg').forEach(s => s.classList.toggle('on', s.dataset.v === 'custom')); }
+    labUpdate();
+  }));
+  $('#labbeta').addEventListener('input', e => { lab.beta = +e.target.value; labUpdate(); });
+  $('#labreset').addEventListener('click', () => {
+    lab.life = L.assumptions.deposit_core_life; lab.beta = L.assumptions.deposit_beta; $('#labbeta').value = lab.beta;
+    $('#lablife').querySelectorAll('.seg').forEach(s => s.classList.toggle('on', +s.dataset.v === lab.life));
+    labSetPreset('parallel_up');
+  });
+  labSetPreset(lab.preset);
+}
+
+function labUpdate() {
+  const L = D.shocklab, c = D.curves, res = ShockEngine.run(L, labSpec(), {life: lab.life, beta: lab.beta});
+  L.knots.forEach((t, k) => { $('#knotv' + k).textContent = bp(lab.knots[k]); });
+  $('#labbetav').textContent = lab.beta.toFixed(2);
+
+  const z = c.boot_zero.map(v => v * 1e4);
+  const applied = c.grid.map((t, k) => res.floored_at(t, z[k]));
+  if (lab.view === 'shift') {
+    draw('labchart', {
+      grid: {left: 8, right: 16, top: 36, bottom: 8, containLabel: true}, legend: {top: 0, left: 0, textStyle: {color: '#6e6e73'}},
+      tooltip: {...TIP, trigger: 'axis', valueFormatter: v => bp(v)},
+      xAxis: {type: 'value', name: 'years', max: 30, ...AXIS}, yAxis: {type: 'value', ...AXIS, axisLabel: {color: '#6e6e73', formatter: v => v + ' bp'}},
+      series: [
+        {name: 'Requested', type: 'line', symbol: 'none', lineStyle: {width: 1.5, type: 'dashed', color: C.gray}, itemStyle: {color: C.gray}, data: c.grid.map(t => [t, +res.raw(t).toFixed(1)])},
+        {name: 'Applied, after the floor', type: 'line', symbol: 'none', lineStyle: {width: 2.5, color: C.blue}, itemStyle: {color: C.blue}, data: c.grid.map((t, k) => [t, +applied[k].toFixed(1)])},
+      ],
+    }, narrow() ? 280 : 330);
+  } else {
+    draw('labchart', {
+      grid: {left: 8, right: 16, top: 36, bottom: 8, containLabel: true}, legend: {top: 0, left: 0, textStyle: {color: '#6e6e73'}},
+      tooltip: {...TIP, trigger: 'axis', valueFormatter: v => v.toFixed(2) + '%'},
+      xAxis: {type: 'value', name: 'years', max: 30, ...AXIS}, yAxis: {type: 'value', scale: true, ...AXIS, axisLabel: {color: '#6e6e73', formatter: v => v + '%'}},
+      series: [
+        {name: `Today (${c.latest_date})`, type: 'line', symbol: 'none', lineStyle: {width: 1.5, color: C.gray}, itemStyle: {color: C.gray}, data: c.grid.map((t, k) => [t, +(z[k] / 100).toFixed(3)])},
+        {name: 'After the shock', type: 'line', symbol: 'none', lineStyle: {width: 2.5, color: C.blue}, itemStyle: {color: C.blue}, data: c.grid.map((t, k) => [t, +((z[k] + applied[k]) / 100).toFixed(3)])},
+      ],
+    }, narrow() ? 280 : 330);
+  }
+
+  const breach = res.pct_tier1 < L.limit_pct_tier1, H = L.hedge;
+  const kr = res.hedge.key_rate, un = res.hedge.unhedged;
+  $('#labkpis').innerHTML = `
+    <div class="kpi"><span>Delta EVE</span><strong class="${res.delta_eve < 0 ? 'bad' : ''}">${money(res.delta_eve)}</strong><small>change in economic value of equity</small></div>
+    <div class="kpi"><span>% of Tier 1</span><strong>${pct(res.pct_tier1, 1)}</strong><small>${breach ? '<span class="badge bad">Breach</span>' : '<span class="badge good">Within</span>'} outlier test at −15%</small></div>
+    <div class="kpi"><span>Delta NII, 12 months</span><strong class="${res.delta_nii < 0 ? 'bad' : ''}">${money(res.delta_nii)}</strong><small>constant balance sheet</small></div>
+    <div class="kpi"><span>Hedge book, key-rate hedged</span><strong>${money(kr)}</strong><small>unhedged ${money(un)}</small></div>`;
+
+  const max = Math.max(...res.items.map(x => Math.abs(x.delta_eve)), 1);
+  $('#labitems').innerHTML = `<div class="scroll-x"><table class="table labtbl"><tbody>${res.items.map(x => `<tr><td>${esc(x.item)}<div class="tiny">${x.side} · ${money(x.balance)}</div></td>
+    <td class="barcol" style="width:40%"><div class="divbar"><span class="${x.delta_eve < 0 ? 'neg' : 'pos'}" style="width:${50 * Math.abs(x.delta_eve) / max}%;${x.delta_eve < 0 ? 'right:50%' : 'left:50%'}"></span></div></td>
+    <td class="nowrap ${x.delta_eve < 0 ? 'neg' : 'pos'}">${money(x.delta_eve)}</td></tr>`).join('')}</tbody></table></div>`;
+
+  $('#labhedge-sub').textContent = `${money(H.notional)} 20-year loan pool at 5%, hedged today with par Treasuries at ${H.tenors.join('/')} years. Same hedges as the out-of-sample test above.`;
+  $('#labhedge').innerHTML = `<div class="scroll-x"><table class="table labtbl"><thead><tr><th>Hedge</th><th>Value change</th><th>Left</th></tr></thead><tbody>${H.order.map(m => {
+    const v = res.hedge[m], share = Math.abs(un) > 1 ? Math.abs(v / un) : 0;
+    return `<tr${m === 'key_rate' ? ' class="base"' : ''}><td><i class="swatch" style="background:${METHOD_COLORS[m]}"></i>${esc(H.names[m])}</td><td class="nowrap ${v < 0 ? 'neg' : 'pos'}">${money(v)}</td>
+      <td class="nowrap">${m === 'unhedged' ? '100%' : pct(share, 1)}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="note">Left: the hedged change as a share of the unhedged change. Hedge ratios match first-order exposures on today's curve, so on a large move
+    what remains comes from convexity and from the part of the shape the hedge points cannot see. No single hedge wins every shock.</p>`;
+
+  const py = L.check[lab.preset], base = lab.life === L.assumptions.deposit_core_life && Math.abs(lab.beta - L.assumptions.deposit_beta) < 1e-9;
+  const m = L.move_2022;
+  $('#labnote').innerHTML = (lab.preset === 'move_2022' ? `2022 move: the change in zero rates from ${m.from} to ${m.to}, applied to today's curve. ` : '')
+    + (py && base ? `Python study for this shock: Delta EVE ${money(py.delta_eve)}, Delta NII ${money(py.delta_nii)}. ` : '')
+    + `Balance sheet and deposit behaviour are illustrative assumptions; see Method.`;
 }
 
 function methodHtml() {
