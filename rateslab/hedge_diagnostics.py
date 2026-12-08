@@ -1,0 +1,136 @@
+"""Why does the PCA hedge leave more risk than the key-rate hedge, and why more in crises?
+
+The out-of-sample test in hedging.py shows the three-factor PCA hedge leaving 5.4% of the
+book's daily risk over the full sample and about 10% in 2008-09, against 1.6% and 2.1% for
+key rates. This module takes the gap apart into two effects:
+
+  truncation   Three factors are a reduced basis. Even with perfect foresight (loadings
+               estimated on the evaluation period itself, a look-ahead benchmark), a
+               three-factor hedge leaves whatever the book is exposed to outside that basis.
+  estimation   The real hedge uses loadings from the previous 750 trading days. When the
+               covariance of curve moves changes, those loadings lag.
+
+It also tests the obvious fixes: a shorter or longer estimation window, an expanding window,
+and a fourth factor.
+
+All hedges are rebuilt from the same daily cash-flow exposures as hedging.run, so the baseline
+reproduces the published PCA result exactly. The exposure of a cash flow to a shift is linear
+in the shift, so exposures to unit shifts at each PCA tenor are computed once per day and any
+set of loadings is applied to them afterwards.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from . import hedging
+from .pca import PCA_TENORS, pca
+from .risk import from_loadings, par_bond
+from .treasury import TENORS
+
+PERIODS = {'Full sample': (None, None), '1998 (Aug-Dec)': ('1998-08-01', '1998-12-31'),
+           '2008 crisis': ('2008-01-01', '2009-06-30'), '2013 taper tantrum': ('2013-05-01', '2013-12-31'),
+           'COVID 2020': ('2020-02-15', '2020-06-30'), '2022 hiking cycle': ('2022-01-01', '2023-10-31')}
+VARIANTS = {
+    'key_rate': 'Key rates (2/5/10/20Y)',
+    'pca3_750': 'PCA, 3 factors, 750-day window (published)',
+    'pca3_250': 'PCA, 3 factors, 250-day window',
+    'pca3_1500': 'PCA, 3 factors, 1,500-day window',
+    'pca3_expanding': 'PCA, 3 factors, expanding window',
+    'pca4_750': 'PCA, 4 factors, 750-day window',
+    'pca3_oracle': 'PCA, 3 factors, loadings from the period itself (look-ahead)',
+}
+
+
+def daily_exposures(par: pd.DataFrame) -> dict:
+    """Per day: book and instrument exposures to unit shifts at each PCA tenor, key-rate ratios, next-day P&L."""
+    par = par.dropna(subset=PCA_TENORS)
+    curves = hedging.curves_by_day(par)
+    ten = [TENORS[c] for c in PCA_TENORS]
+    units = [from_loadings(ten, np.eye(len(ten))[j]) for j in range(len(ten))]
+    b = hedging.book()
+    n, k = len(par), len(hedging.HEDGE_TENORS)
+    out = {'G': np.zeros((n, len(ten), k)), 'g': np.zeros((n, len(ten))), 'book_pnl': np.zeros(n),
+           'inst_pnl': np.zeros((n, k)), 'h_key': np.zeros((n, k))}
+    for i in range(n - 1):
+        c0, c1 = curves[i], curves[i + 1]
+        inst = [par_bond(c0, m) for m in hedging.HEDGE_TENORS]
+        out['G'][i] = [[x.exposure(c0, s) for x in inst] for s in units]
+        out['g'][i] = [b.exposure(c0, s) for s in units]
+        out['h_key'][i] = hedging.hedge_ratios(c0, b, inst)['key_rate']
+        out['book_pnl'][i] = b.pv(c1) - b.pv(c0)
+        out['inst_pnl'][i] = [x.pv(c1) - x.pv(c0) for x in inst]
+    out['changes'] = (par[PCA_TENORS].diff() * 1e4).to_numpy()
+    out['dates'] = par.index
+    return out
+
+
+def _pca_ratios(E: dict, i: int, L: np.ndarray) -> np.ndarray:
+    F, f = L.T @ E['G'][i], L.T @ E['g'][i]
+    return -np.linalg.pinv(F) @ f
+
+
+def run(par: pd.DataFrame, E: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Daily hedged P&L for every variant (same days as hedging.run), and gross PCA notionals."""
+    E = E or daily_exposures(par)
+    W, R = hedging.PCA_WINDOW, hedging.PCA_REFIT
+    days = np.arange(W + 1, len(E['book_pnl']) - 1)
+    when = E['dates'][days + 1]
+    bp, ip, ch = E['book_pnl'], E['inst_pnl'], E['changes']
+    res = {'unhedged': bp[days], 'key_rate': bp[days] + (E['h_key'][days] * ip[days]).sum(1)}
+
+    oracle = {}
+    for name, (a, b) in PERIODS.items():
+        m = np.ones(len(ch), bool) if a is None else (E['dates'] >= a) & (E['dates'] <= b)
+        m[0] = False
+        if m.sum() > 20:
+            oracle[name] = pca(ch[m], k=3)['loadings']
+
+    def oracle_for(d):
+        for name, (a, b) in PERIODS.items():
+            if a and name in oracle and pd.Timestamp(a) <= d <= pd.Timestamp(b):
+                return oracle[name]
+        return oracle['Full sample']
+
+    gross = {}
+    for key, k, window in (('pca3_750', 3, W), ('pca3_250', 3, 250), ('pca3_1500', 3, 1500), ('pca3_expanding', 3, None), ('pca4_750', 4, W)):
+        x, gr, L = np.zeros(len(days)), np.zeros(len(days)), None
+        for n, i in enumerate(days):
+            if L is None or (i - W - 1) % R == 0:
+                lo = 1 if window is None else max(1, i - window + 1)
+                L = pca(ch[lo:i + 1], k=k)['loadings']
+            h = _pca_ratios(E, i, L)
+            x[n], gr[n] = bp[i] + h @ ip[i], np.abs(h).sum()
+        res[key], gross[key] = x, gr
+    res['pca3_oracle'] = np.array([bp[i] + _pca_ratios(E, i, oracle_for(when[n])) @ ip[i] for n, i in enumerate(days)])
+    return pd.DataFrame(res, index=when), pd.DataFrame(gross, index=when)
+
+
+def summary(par: pd.DataFrame) -> dict:
+    E = daily_exposures(par)
+    pnl, gross = run(par, E)
+    table = []
+    for name, (a, b) in PERIODS.items():
+        d = pnl.loc[a:b] if a else pnl
+        if len(d) < 20:
+            continue
+        base = d['unhedged'].std()
+        table.append({'period': name, **{v: float(d[v].std() / base) for v in VARIANTS}})
+
+    # Variance explained by three factors: of yield changes, and of this book's P&L (full sample, in-sample)
+    ch = (par[PCA_TENORS].dropna().diff().dropna() * 1e4).to_numpy()
+    S = np.cov(ch, rowvar=False)
+    vals, vecs = np.linalg.eigh(S)
+    o = np.argsort(vals)[::-1]
+    vals, vecs = vals[o], vecs[:, o]
+    S3 = vecs[:, :3] @ np.diag(vals[:3]) @ vecs[:, :3].T
+    gbar = E['g'][hedging.PCA_WINDOW + 1:-1].mean(0)      # the book's average exposure over the test
+    yield_r2 = float(vals[:3].sum() / vals.sum())
+    book_r2 = float(gbar @ S3 @ gbar / (gbar @ S @ gbar))
+    return {
+        'variants': VARIANTS, 'table': table,
+        'yield_var_explained': yield_r2, 'yield_resid_sd': float(np.sqrt(1 - yield_r2)),
+        'book_var_explained': book_r2, 'book_resid_sd': float(np.sqrt(1 - book_r2)),
+        'gross_median': {k: float(v.median()) for k, v in gross.items()},
+        'gross_p95': {k: float(v.quantile(.95)) for k, v in gross.items()},
+    }

@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import hedging, irrbb
+from . import hedge_diagnostics, hedging, irrbb
 from .curves import GRID, bootstrap_par, fit_nss, par_yield
 from .risk import par_bond
 from .pca import PCA_TENORS, daily_changes_bp, pca, rolling_explained
@@ -259,8 +259,23 @@ def readme_tables(site: dict) -> str:
         out.append(f"| {period} | " + ' | '.join(cells) + ' |')
     gross = {x['method']: x['gross_hedge'] for x in h['summary'] if x['period'] == 'Full sample'}
     out += ['', 'Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. '
-            f"Average gross hedge notional: DV01 ${gross['dv01'] / 1e6:,.0f}M, key-rate ${gross['key_rate'] / 1e6:,.0f}M, PCA ${gross['pca'] / 1e6:,.0f}M.", '',
-            f"**IRRBB, stylized $10B bank** (curve as of {i['as_of']}; Tier 1 {fmt_money(i['tier1'])})", '',
+            f"Average gross hedge notional: DV01 ${gross['dv01'] / 1e6:,.0f}M, key-rate ${gross['key_rate'] / 1e6:,.0f}M, PCA ${gross['pca'] / 1e6:,.0f}M.", '']
+    dg = h.get('diagnostics')
+    if dg:
+        cols = ['key_rate', 'pca3_oracle', 'pca3_750', 'pca3_250', 'pca3_1500', 'pca4_750']
+        short = {'key_rate': 'Key rates', 'pca3_oracle': 'PCA 3, look-ahead loadings', 'pca3_750': 'PCA 3, 750 days',
+                 'pca3_250': 'PCA 3, 250 days', 'pca3_1500': 'PCA 3, 1,500 days', 'pca4_750': 'PCA 4, 750 days'}
+        out += ['**Why the PCA hedge leaves more risk** (risk left, share of the unhedged daily standard deviation)', '',
+                '| Period | ' + ' | '.join(short[c] for c in cols) + ' |', '|---|' + '---:|' * len(cols)]
+        for row in dg['table']:
+            out.append(f"| {row['period']} | " + ' | '.join(f"{row[c]:.1%}" for c in cols) + ' |')
+        out += ['', f"Three factors explain {dg['yield_var_explained']:.1%} of the variance of daily yield changes, which leaves "
+                f"{dg['yield_resid_sd']:.0%} in standard-deviation terms, and {dg['book_var_explained']:.2%} of this book's P&L variance "
+                f"({dg['book_resid_sd']:.1%} in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: "
+                "a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is "
+                f"${dg['gross_median']['pca4_750'] / 1e6:,.0f}M and the 95th percentile ${dg['gross_p95']['pca4_750'] / 1e6:,.0f}M "
+                "per $100M book.", '']
+    out += [f"**IRRBB, stylized $10B bank** (curve as of {i['as_of']}; Tier 1 {fmt_money(i['tier1'])})", '',
             '| Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |', '|---|---:|---:|---:|']
     for row in i['table']:
         out.append(f"| {row['name']} | {fmt_money(row['delta_eve'])} | {row['delta_eve_pct_tier1']:.1%} | {fmt_money(row['delta_nii'])} |")
@@ -291,6 +306,7 @@ def main() -> None:
     print('pca done')
     site['hedging'], pnl = hedge_section(par)
     pnl.round(2).to_csv(OUT / 'hedge_pnl.csv')
+    site['hedging']['diagnostics'] = hedge_diagnostics.summary(par)
     print('hedging done')
     site['irrbb'] = irrbb_section(par)
     print('irrbb done')

@@ -19,7 +19,7 @@ Daily Treasury constant-maturity par yields from the Federal Reserve H.15 releas
 
 1. **Bootstrap is exact, NSS is smooth, and you need both.** The bootstrap reprices every input exactly and matches QuantLib to 1e-10 in discount factors, but its forward curve jumps at each input tenor. Six-parameter NSS misses the inputs by a median of about 3 bp (95th percentile about 7 bp) but gives a smooth forward curve. Use the bootstrap to price, NSS to describe and simulate.
 2. **Three factors explain about 97% of daily moves.** Level about 81%, slope about 10%, curvature about 5%. The structure is stable: level's share ranges from 78% (2008-2015, rates near zero, when the short end could not move) to 85% (2022 onward).
-3. **A parallel DV01 hedge leaves about 13% of the risk.** A $100M 20-year amortizing loan pool hedged with one 10-year Treasury keeps 13% of its daily P&L volatility (15% in 2008). Key-rate hedging with 2, 5, 10 and 20-year bonds leaves under 2%. A three-factor PCA hedge does almost as well in calm markets but leaves 10% in 2008 and spikes in 1998 and 2009: factor loadings estimated on the previous three years do not describe a crisis. All three hedges use about the same gross notional, so the better hedge is not more expensive.
+3. **A parallel DV01 hedge leaves about 13% of the risk, and the PCA gap has two separate causes.** A $100M 20-year amortizing loan pool hedged with one 10-year Treasury keeps 13% of its daily P&L volatility (15% in 2008). Key-rate hedging with 2, 5, 10 and 20-year bonds leaves under 2%. A three-factor PCA hedge leaves 5.4%, and 10% in 2008-09. Taking the gap apart ([hedge_diagnostics.py](rateslab/hedge_diagnostics.py)): (a) *truncation*: even with loadings estimated on the crisis itself, a look-ahead benchmark, three factors leave 4.4% in 2008-09, twice the key-rate hedge, because 97% of yield variance is 18% in standard-deviation terms and the book's exposure outside three factors still matters; (b) *estimation lag*: the rest of the gap, 4.4% to 10.2% in 2008-09 and 3.0% to 20.8% in late 1998, comes from loadings fitted to the previous three years. A one-year window cuts late 1998 to 5.6% but is noisier in calm years. A fourth factor does not help: it is poorly estimated, and matching it takes gross positions of up to several times the book. PCA orders directions by how much yields move, not by how much a given book is exposed to them; key rates hedge in the book's own coordinates and need no estimate. All hedges use about the same gross notional.
 4. **The stylized bank fails the Basel outlier test.** With deposits modelled at a 4-year average life and 35% beta, a 200 bp parallel rise cuts economic value of equity by about 27% of Tier 1 capital, above the 15% supervisory outlier threshold, while 12-month net interest income rises. Earnings and value point in opposite directions. Rebuilding the same bank on the end-2021 curve and revaluing it on the October 2022 curve loses about $570M of economic value, roughly half of Tier 1: the mechanism behind the 2023 regional bank stress.
 5. **Deposit assumptions move the answer as much as the shock does.** Lengthening core deposit life from 2 to 5 years shrinks the parallel-up loss in economic value from about 35% to 25% of Tier 1. Raising deposit beta from 0.2 to 0.7 turns the 12-month earnings effect of the same shock from a gain of about $34M into a loss of about $21M. These two inputs are judgment calls in every bank, which is why model validators focus on them.
 
@@ -56,6 +56,19 @@ Daily Treasury constant-maturity par yields from the Federal Reserve H.15 releas
 | 2022 hiking cycle | $707k | $88k (12.5%) | $8k (1.2%) | $15k (2.1%) |
 
 Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M.
+
+**Why the PCA hedge leaves more risk** (risk left, share of the unhedged daily standard deviation)
+
+| Period | Key rates | PCA 3, look-ahead loadings | PCA 3, 750 days | PCA 3, 250 days | PCA 3, 1,500 days | PCA 4, 750 days |
+|---|---:|---:|---:|---:|---:|---:|
+| Full sample | 1.6% | 3.4% | 5.4% | 3.8% | 5.8% | 118.5% |
+| 1998 (Aug-Dec) | 2.3% | 3.0% | 20.8% | 5.6% | 14.0% | 54.9% |
+| 2008 crisis | 2.1% | 4.4% | 10.2% | 6.8% | 10.3% | 214.2% |
+| 2013 taper tantrum | 1.7% | 2.0% | 1.8% | 2.3% | 3.8% | 1.6% |
+| COVID 2020 | 1.1% | 1.9% | 2.7% | 2.2% | 2.4% | 4.1% |
+| 2022 hiking cycle | 1.2% | 1.7% | 2.1% | 2.4% | 2.1% | 3.0% |
+
+Three factors explain 96.8% of the variance of daily yield changes, which leaves 18% in standard-deviation terms, and 99.75% of this book's P&L variance (5.0% in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is $124M and the 95th percentile $785M per $100M book.
 
 **IRRBB, stylized $10B bank** (curve as of 2026-12-04; Tier 1 1.20B)
 

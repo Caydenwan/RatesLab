@@ -24,6 +24,19 @@
 
 Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M.
 
+**Why the PCA hedge leaves more risk** (risk left, share of the unhedged daily standard deviation)
+
+| Period | Key rates | PCA 3, look-ahead loadings | PCA 3, 750 days | PCA 3, 250 days | PCA 3, 1,500 days | PCA 4, 750 days |
+|---|---:|---:|---:|---:|---:|---:|
+| Full sample | 1.6% | 3.4% | 5.4% | 3.8% | 5.8% | 118.5% |
+| 1998 (Aug-Dec) | 2.3% | 3.0% | 20.8% | 5.6% | 14.0% | 54.9% |
+| 2008 crisis | 2.1% | 4.4% | 10.2% | 6.8% | 10.3% | 214.2% |
+| 2013 taper tantrum | 1.7% | 2.0% | 1.8% | 2.3% | 3.8% | 1.6% |
+| COVID 2020 | 1.1% | 1.9% | 2.7% | 2.2% | 2.4% | 4.1% |
+| 2022 hiking cycle | 1.2% | 1.7% | 2.1% | 2.4% | 2.1% | 3.0% |
+
+Three factors explain 96.8% of the variance of daily yield changes, which leaves 18% in standard-deviation terms, and 99.75% of this book's P&L variance (5.0% in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is $124M and the 95th percentile $785M per $100M book.
+
 **IRRBB, stylized $10B bank** (curve as of 2026-12-04; Tier 1 1.20B)
 
 | Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |
