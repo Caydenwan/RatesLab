@@ -295,6 +295,8 @@ FRONTIER = {
     'kr_learned': 'Key rates + learned correction (decision-focused)',
     'key_rate_6': 'Key rates, six bonds (2/3/5/7/10/20Y)',
     'kr6_learned': 'Key rates, six bonds + learned correction',
+    'key_rate_4_off': 'Key rates, four bonds off the curve nodes (2.5/6/12/17Y)',
+    'key_rate_6_off': 'Key rates, six bonds off the curve nodes (2.5/4/6/8.5/12/17Y)',
 }
 
 
@@ -386,6 +388,26 @@ def frontier(par: pd.DataFrame, E: dict | None = None) -> dict:
             dh6, _ = hedging.learned_correction(r6[i - W + 1:i], ip6[i - W + 1:i])
         res['kr6_learned'][m] = r6[i] + dh6 @ ip6[i]
 
+    # Control: the curve is bootstrapped from the H.15 benchmark yields (2, 3, 5, 7, 10, 20 years...), so bonds at
+    # those maturities span its moves mechanically. Repeat with maturities between the nodes.
+    for key, kn in (('key_rate_4_off', (2.5, 6., 12., 17.)), ('key_rate_6_off', (2.5, 4., 6., 8.5, 12., 17.))):
+        x = np.zeros(len(days))
+        shifts = [key_rate(kn, k) for k in range(len(kn))]
+        for m, i in enumerate(days):
+            c0, c1 = curves[i], curves[i + 1]
+            inst = [par_bond(c0, t) for t in kn]
+            Ek = np.array([[q.exposure(c0, s) for q in inst] for s in shifts])
+            h = np.linalg.solve(Ek, -np.array([b.exposure(c0, s) for s in shifts]))
+            x[m] = bp[i] + h @ np.array([q.pv(c1) - q.pv(c0) for q in inst])
+        res[key] = x
+    # Is the learned correction a stable bias fix? Average correction over the whole test (look-ahead diagnostic only).
+    corr = []
+    for m, i in enumerate(days):
+        if m == 0 or (i - W - 1) % R == 0:
+            corr.append(hedging.learned_correction(kr_resid[i - W + 1:i], ip[i - W + 1:i])[0])
+    avg = np.mean(corr, axis=0)
+    res['kr_avg_correction'] = kr_resid[days] + ip[days] @ avg
+
     df = pd.DataFrame(res, index=when)
     table = []
     for name, (a, z) in PERIODS.items():
@@ -394,4 +416,4 @@ def frontier(par: pd.DataFrame, E: dict | None = None) -> dict:
             continue
         table.append({'period': name, **{k: float(d[k].std() / d['unhedged'].std()) for k in df if k != 'unhedged'},
                       'dm_vs_key_rate': {k: diebold_mariano(d[k], d['key_rate']) for k in df if k not in ('unhedged', 'key_rate')}})
-    return {'methods': FRONTIER, 'table': table}
+    return {'methods': FRONTIER, 'table': table, 'average_correction': avg.tolist()}

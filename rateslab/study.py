@@ -302,8 +302,11 @@ def readme_tables(site: dict) -> str:
                     'Robust: minimises the worse of normal and stressed variance, the stressed covariance taken from the most volatile 63-day window to date. '
                     'Min-CVaR: Rockafellar and Uryasev (2000). Learned correction: ridge regression of the key-rate-hedged P&L on the hedge bonds\' P&L over the previous '
                     '750 days, in the spirit of decision-focused learning (Elmachtoub and Grigas 2022; Bertsimas and Kallus 2020). '
-                    'Caveat: every price here comes from one fitted curve, so a regression on realised P&L can partly learn the curve construction itself; '
-                    'the six-bond learned result in particular is an upper bound until tested on bond-level prices.', '']
+                    'Checks: a constant correction equal to the average learned one does almost as well '
+                    f"({full['kr_avg_correction']:.2%}, look-ahead), so the gain is a stable fix to the key-rate approximation rather than regime learning. "
+                    f"The six-bond gain is partly mechanical: the curve is bootstrapped from the benchmark yields, so bonds at 3 and 7 years span its moves. "
+                    f"Off the nodes, four bonds leave {full['key_rate_4_off']:.2%} and six {full['key_rate_6_off']:.2%}. "
+                    'Every price comes from one fitted curve, so the learned and six-bond results are upper bounds until tested on bond-level prices.', '']
         rb = dg.get('robustness')
         if rb:
             out += ['**Robustness: other books, rebalancing, costs** (risk left; DM t-statistics, positive means the first hedge is worse)', '',
