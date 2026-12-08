@@ -285,6 +285,23 @@ def readme_tables(site: dict) -> str:
                 f"a fourth factor (median gross notional ${dg['gross_median']['pca4_750'] / 1e6:,.0f}M, 95th percentile "
                 f"${dg['gross_p95']['pca4_750'] / 1e6:,.0f}M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are "
                 "estimated on the evaluation period itself: a benchmark, not a tradable strategy.", '']
+        rb = dg.get('robustness')
+        if rb:
+            out += ['**Robustness: other books, rebalancing, costs** (risk left; DM t-statistics, positive means the first hedge is worse)', '',
+                    '| Book | Period | Key rates | Min-variance | PCA factor-neutral | DM min-var vs key rates | DM PCA vs min-var |',
+                    '|---|---|---:|---:|---:|---:|---:|']
+            for x in rb['books']:
+                out.append(f"| {x['book']} | {x['period']} | {x['key_rate']:.1%} | {x['min_var']:.1%} | {x['pca']:.1%} | "
+                           f"{x['dm_min_var_vs_key_rate']:+.1f} | {x['dm_pca_vs_min_var']:+.1f} |")
+            rv, cs = rb['rebalance_every_days'], rb['costs']
+            out += ['', 'Books with cash flows beyond 20 years cannot be hedged well by any method here: the hedge bonds and the PCA tenors stop '
+                    'at 20 years (the 30-year series has a gap in 2002-2006). Base book rebalanced every 5 days: key rates '
+                    f"{rv[5]['key_rate']:.1%}, min-variance {rv[5]['min_var']:.1%}, PCA {rv[5]['pca']:.1%}; every 21 days: "
+                    f"{rv[21]['key_rate']:.1%}, {rv[21]['min_var']:.1%}, {rv[21]['pca']:.1%}. At {rb['cost_bp']:g} bp of notional per unit traded, "
+                    f"annual trading cost is ${cs['key_rate']['cost_per_year'] / 1e3:,.0f}k for key rates, ${cs['min_var']['cost_per_year'] / 1e3:,.0f}k "
+                    f"for min-variance and ${cs['pca']['cost_per_year'] / 1e3:,.0f}k for PCA, against annual residual volatility of "
+                    f"${cs['key_rate']['residual_sd_per_year'] / 1e3:,.0f}k, ${cs['min_var']['residual_sd_per_year'] / 1e3:,.0f}k and "
+                    f"${cs['pca']['residual_sd_per_year'] / 1e3:,.0f}k.", '']
     out += [f"**IRRBB, stylized $10B bank** (curve as of {i['as_of']}; Tier 1 {fmt_money(i['tier1'])})", '',
             '| Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |', '|---|---:|---:|---:|']
     for row in i['table']:
@@ -317,6 +334,7 @@ def main() -> None:
     site['hedging'], pnl = hedge_section(par)
     pnl.round(2).to_csv(OUT / 'hedge_pnl.csv')
     site['hedging']['diagnostics'] = hedge_diagnostics.summary(par)
+    site['hedging']['diagnostics']['robustness'] = hedge_diagnostics.robustness(par)
     print('hedging done')
     site['irrbb'] = irrbb_section(par)
     print('irrbb done')

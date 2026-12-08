@@ -33,7 +33,7 @@ import pandas as pd
 
 from . import hedging
 from .pca import PCA_TENORS, pca
-from .risk import from_loadings, par_bond
+from .risk import CashFlows, amortizing_loan, from_loadings, par_bond
 from .treasury import TENORS
 
 PERIODS = {'Full sample': (None, None), '1998 (Aug-Dec)': ('1998-08-01', '1998-12-31'),
@@ -210,3 +210,77 @@ def summary(par: pd.DataFrame) -> dict:
         'gross_p95': {k: float(v.quantile(.95)) for k, v in gross.items() if k != 'turnover'},
         'turnover_per_day': gross['turnover'],
     }
+
+
+# ---------------------------------------------------------------- robustness
+def _bullet(T: float, coupon: float, notional: float) -> CashFlows:
+    t = np.arange(.5, T + 1e-9, .5)
+    a = np.full(len(t), notional * coupon / 2)
+    a[-1] += notional
+    return CashFlows(t, a)
+
+
+def robustness_books() -> dict:
+    b2, b30 = _bullet(2, .05, 50e6), _bullet(30, .05, 50e6)
+    return {'20y amortizing (base case)': amortizing_loan(100e6, .05, 20.),
+            '10y bullet bond': _bullet(10, .05, 100e6),
+            '30y amortizing': amortizing_loan(100e6, .05, 30.),
+            '2y + 30y barbell': CashFlows(np.concatenate([b2.times, b30.times]), np.concatenate([b2.amounts, b30.amounts]))}
+
+
+def robustness(par: pd.DataFrame, cost_bp: float = 1.0) -> dict:
+    """Other books, less frequent rebalancing and a rough transaction-cost charge.
+
+    Books beyond 20 years cannot be fully hedged with 2-20 year bonds: the PCA tenors stop at 20Y
+    because the 30-year series has a gap in 2002-2006, so moves between 20 and 30 years are
+    invisible to every method here.
+    """
+    par = par.dropna(subset=PCA_TENORS)
+    curves = hedging.curves_by_day(par)
+    ten = [TENORS[c] for c in PCA_TENORS]
+    units = [from_loadings(ten, np.eye(len(ten))[j]) for j in range(len(ten))]
+    n, W, R = len(par), hedging.PCA_WINDOW, hedging.PCA_REFIT
+    days = np.arange(W + 1, n - 1)
+    when = par.index[days + 1]
+    ch = (par[PCA_TENORS].diff() * 1e4).to_numpy()
+    G, ip = np.zeros((n, len(ten), 4)), np.zeros((n, 4))
+    for i in range(n - 1):
+        inst = [par_bond(curves[i], m) for m in hedging.HEDGE_TENORS]
+        G[i] = [[x.exposure(curves[i], s) for x in inst] for s in units]
+        ip[i] = [x.pv(curves[i + 1]) - x.pv(curves[i]) for x in inst]
+    periods = {k: PERIODS[k] for k in ('Full sample', '1998 (Aug-Dec)', '2008 crisis')}
+    books, rebalance, costs = [], {}, {}
+    for name, b in robustness_books().items():
+        res = {k: np.zeros(len(days)) for k in ('unhedged', 'key_rate', 'pca', 'min_var')}
+        hold = {k: np.zeros((len(days), 4)) for k in ('key_rate', 'pca', 'min_var')}
+        bp = np.zeros(len(days))
+        for m, i in enumerate(days):
+            if (i - W - 1) % R == 0:
+                cov = np.cov(ch[i - W + 1:i + 1], rowvar=False)
+                L3 = pca(ch[i - W + 1:i + 1])['loadings']
+            c0 = curves[i]
+            inst = [par_bond(c0, t) for t in hedging.HEDGE_TENORS]
+            g = np.array([b.exposure(c0, s) for s in units])
+            hold['key_rate'][m] = hedging.hedge_ratios(c0, b, inst)['key_rate']
+            hold['pca'][m] = -np.linalg.pinv(L3.T @ G[i]) @ (L3.T @ g)
+            hold['min_var'][m] = hedging.min_variance(g, G[i], cov)
+            bp[m] = b.pv(curves[i + 1]) - b.pv(c0)
+        res['unhedged'] = bp
+        for k in hold:
+            res[k] = bp + (hold[k] * ip[days]).sum(1)
+        df = pd.DataFrame(res, index=when)
+        for p, (a, z) in periods.items():
+            d = df.loc[a:z] if a else df
+            books.append({'book': name, 'period': p, **{k: float(d[k].std() / d['unhedged'].std()) for k in hold},
+                          'dm_min_var_vs_key_rate': diebold_mariano(d['min_var'], d['key_rate']),
+                          'dm_pca_vs_min_var': diebold_mariano(d['pca'], d['min_var'])})
+        if name.startswith('20y'):
+            for k_days in (5, 21):
+                start = np.arange(len(days)) - np.arange(len(days)) % k_days
+                held = {k: bp + (hold[k][start] * ip[days]).sum(1) for k in hold}
+                rebalance[k_days] = {k: float(np.std(v, ddof=1) / np.std(bp, ddof=1)) for k, v in held.items()}
+            for k in hold:
+                t = np.abs(np.diff(hold[k], axis=0)).sum(1).mean()
+                costs[k] = {'turnover_per_day': float(t), 'cost_per_year': float(t * cost_bp * 1e-4 * 252),
+                            'residual_sd_per_year': float(df[k].std() * np.sqrt(252))}
+    return {'books': books, 'rebalance_every_days': rebalance, 'costs': costs, 'cost_bp': cost_bp}

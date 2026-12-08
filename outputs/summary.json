@@ -11338,6 +11338,148 @@
     "pca3_750": 871792.1920765567,
     "min_var_750": 440601.90718526114,
     "mv_factor3": 462954.5843953417
+   },
+   "robustness": {
+    "books": [
+     {
+      "book": "20y amortizing (base case)",
+      "period": "Full sample",
+      "key_rate": 0.01593715708545304,
+      "pca": 0.053932185044247676,
+      "min_var": 0.01672869212799411,
+      "dm_min_var_vs_key_rate": 6.070941035008743,
+      "dm_pca_vs_min_var": 6.084337677204444
+     },
+     {
+      "book": "20y amortizing (base case)",
+      "period": "1998 (Aug-Dec)",
+      "key_rate": 0.02305199955069039,
+      "pca": 0.2077422584386281,
+      "min_var": 0.027334707033345916,
+      "dm_min_var_vs_key_rate": 2.8475029727970234,
+      "dm_pca_vs_min_var": 3.047146619125223
+     },
+     {
+      "book": "20y amortizing (base case)",
+      "period": "2008 crisis",
+      "key_rate": 0.02050192674896837,
+      "pca": 0.10213904427002937,
+      "min_var": 0.02071273850857057,
+      "dm_min_var_vs_key_rate": 0.8611206240561394,
+      "dm_pca_vs_min_var": 4.538595922585225
+     },
+     {
+      "book": "10y bullet bond",
+      "period": "Full sample",
+      "key_rate": 0.005959686126661539,
+      "pca": 0.07229798615742265,
+      "min_var": 0.005569898170719841,
+      "dm_min_var_vs_key_rate": -6.9811463026757306,
+      "dm_pca_vs_min_var": 16.3335366214621
+     },
+     {
+      "book": "10y bullet bond",
+      "period": "1998 (Aug-Dec)",
+      "key_rate": 0.0018847276910948674,
+      "pca": 0.1251033349353142,
+      "min_var": 0.0017530039234178807,
+      "dm_min_var_vs_key_rate": -0.8290985037085188,
+      "dm_pca_vs_min_var": 1.9378108864073051
+     },
+     {
+      "book": "10y bullet bond",
+      "period": "2008 crisis",
+      "key_rate": 0.006699660424602636,
+      "pca": 0.05376821067419087,
+      "min_var": 0.006587374163470431,
+      "dm_min_var_vs_key_rate": -1.7237042331433023,
+      "dm_pca_vs_min_var": 4.02439667005531
+     },
+     {
+      "book": "30y amortizing",
+      "period": "Full sample",
+      "key_rate": 0.08711629182796203,
+      "pca": 0.08796748044863555,
+      "min_var": 0.08708700823650502,
+      "dm_min_var_vs_key_rate": -0.5947832416888738,
+      "dm_pca_vs_min_var": 1.7260403330078522
+     },
+     {
+      "book": "30y amortizing",
+      "period": "1998 (Aug-Dec)",
+      "key_rate": 0.13977868509458197,
+      "pca": 0.17174492204435352,
+      "min_var": 0.141666908906761,
+      "dm_min_var_vs_key_rate": 3.752185231244298,
+      "dm_pca_vs_min_var": 2.0133003604506605
+     },
+     {
+      "book": "30y amortizing",
+      "period": "2008 crisis",
+      "key_rate": 0.07274483081566026,
+      "pca": 0.0824077229179668,
+      "min_var": 0.07298593042695253,
+      "dm_min_var_vs_key_rate": 1.8484127544005136,
+      "dm_pca_vs_min_var": 2.8604602548068967
+     },
+     {
+      "book": "2y + 30y barbell",
+      "period": "Full sample",
+      "key_rate": 0.2190008818451077,
+      "pca": 0.21877511576396494,
+      "min_var": 0.21877813262383228,
+      "dm_min_var_vs_key_rate": -10.050434185034094,
+      "dm_pca_vs_min_var": -0.0009350892710878835
+     },
+     {
+      "book": "2y + 30y barbell",
+      "period": "1998 (Aug-Dec)",
+      "key_rate": 0.37717162689909495,
+      "pca": 0.36382582237142547,
+      "min_var": 0.37570673126187765,
+      "dm_min_var_vs_key_rate": -3.374271481392963,
+      "dm_pca_vs_min_var": -1.069492234188691
+     },
+     {
+      "book": "2y + 30y barbell",
+      "period": "2008 crisis",
+      "key_rate": 0.18800060584759623,
+      "pca": 0.19420609406979755,
+      "min_var": 0.18774049759342426,
+      "dm_min_var_vs_key_rate": -3.048484973300452,
+      "dm_pca_vs_min_var": 2.5143897585890835
+     }
+    ],
+    "rebalance_every_days": {
+     "5": {
+      "key_rate": 0.016655056161900078,
+      "pca": 0.053985096393107126,
+      "min_var": 0.01751035358738399
+     },
+     "21": {
+      "key_rate": 0.019941760378523056,
+      "pca": 0.0554124069878625,
+      "min_var": 0.020662107283981785
+     }
+    },
+    "costs": {
+     "key_rate": {
+      "turnover_per_day": 452599.21743113524,
+      "cost_per_year": 11405.500279264608,
+      "residual_sd_per_year": 137856.16114537983
+     },
+     "pca": {
+      "turnover_per_day": 871792.1920765656,
+      "cost_per_year": 21969.163240329453,
+      "residual_sd_per_year": 466512.562593023
+     },
+     "min_var": {
+      "turnover_per_day": 440601.90718526114,
+      "cost_per_year": 11103.168061068582,
+      "residual_sd_per_year": 144702.92696388057
+     }
+    },
+    "cost_bp": 1.0
    }
   }
  },

@@ -39,6 +39,25 @@ Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positiv
 
 Average daily trading (sum of absolute changes in hedge notional): key rates $0.45M, full-covariance min-variance $0.44M, 3-factor risk model $0.46M, factor-neutral PCA $0.87M. Also tested (see the diagnostics data): 250, 1,500-day and expanding windows, a fourth factor (median gross notional $124M, 95th percentile $785M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are estimated on the evaluation period itself: a benchmark, not a tradable strategy.
 
+**Robustness: other books, rebalancing, costs** (risk left; DM t-statistics, positive means the first hedge is worse)
+
+| Book | Period | Key rates | Min-variance | PCA factor-neutral | DM min-var vs key rates | DM PCA vs min-var |
+|---|---|---:|---:|---:|---:|---:|
+| 20y amortizing (base case) | Full sample | 1.6% | 1.7% | 5.4% | +6.1 | +6.1 |
+| 20y amortizing (base case) | 1998 (Aug-Dec) | 2.3% | 2.7% | 20.8% | +2.8 | +3.0 |
+| 20y amortizing (base case) | 2008 crisis | 2.1% | 2.1% | 10.2% | +0.9 | +4.5 |
+| 10y bullet bond | Full sample | 0.6% | 0.6% | 7.2% | -7.0 | +16.3 |
+| 10y bullet bond | 1998 (Aug-Dec) | 0.2% | 0.2% | 12.5% | -0.8 | +1.9 |
+| 10y bullet bond | 2008 crisis | 0.7% | 0.7% | 5.4% | -1.7 | +4.0 |
+| 30y amortizing | Full sample | 8.7% | 8.7% | 8.8% | -0.6 | +1.7 |
+| 30y amortizing | 1998 (Aug-Dec) | 14.0% | 14.2% | 17.2% | +3.8 | +2.0 |
+| 30y amortizing | 2008 crisis | 7.3% | 7.3% | 8.2% | +1.8 | +2.9 |
+| 2y + 30y barbell | Full sample | 21.9% | 21.9% | 21.9% | -10.1 | -0.0 |
+| 2y + 30y barbell | 1998 (Aug-Dec) | 37.7% | 37.6% | 36.4% | -3.4 | -1.1 |
+| 2y + 30y barbell | 2008 crisis | 18.8% | 18.8% | 19.4% | -3.0 | +2.5 |
+
+Books with cash flows beyond 20 years cannot be hedged well by any method here: the hedge bonds and the PCA tenors stop at 20 years (the 30-year series has a gap in 2002-2006). Base book rebalanced every 5 days: key rates 1.7%, min-variance 1.8%, PCA 5.4%; every 21 days: 2.0%, 2.1%, 5.5%. At 1 bp of notional per unit traded, annual trading cost is $11k for key rates, $11k for min-variance and $22k for PCA, against annual residual volatility of $138k, $145k and $467k.
+
 **IRRBB, stylized $10B bank** (curve as of 2026-12-04; Tier 1 1.20B)
 
 | Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |
