@@ -165,10 +165,12 @@ def shocklab_section(par: pd.DataFrame) -> dict:
 
     # Hedge book on today's curve, with today's hedge ratios (PCA on the last 750 days)
     clean = par.dropna(subset=PCA_TENORS)
-    loadings = pca((clean[PCA_TENORS].diff() * 1e4).iloc[-hedging.PCA_WINDOW:])['loadings']
+    window = (clean[PCA_TENORS].diff() * 1e4).iloc[-hedging.PCA_WINDOW:]
+    loadings = pca(window)['loadings']
+    cov = np.cov(window.to_numpy(), rowvar=False)
     bk = hedging.book()
     inst = [par_bond(curve, m) for m in hedging.HEDGE_TENORS]
-    hr = hedging.hedge_ratios(curve, bk, inst, loadings)
+    hr = hedging.hedge_ratios(curve, bk, inst, loadings, cov)
 
     def move_shift(t):
         return np.interp(np.asarray(t, float), mgrid, move)
@@ -259,16 +261,23 @@ def readme_tables(site: dict) -> str:
         out.append(f"| {period} | " + ' | '.join(cells) + ' |')
     gross = {x['method']: x['gross_hedge'] for x in h['summary'] if x['period'] == 'Full sample'}
     out += ['', 'Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. '
-            f"Average gross hedge notional: DV01 ${gross['dv01'] / 1e6:,.0f}M, key-rate ${gross['key_rate'] / 1e6:,.0f}M, PCA ${gross['pca'] / 1e6:,.0f}M.", '']
+            f"Average gross hedge notional: DV01 ${gross['dv01'] / 1e6:,.0f}M, key-rate ${gross['key_rate'] / 1e6:,.0f}M, PCA ${gross['pca'] / 1e6:,.0f}M, "
+            f"min-variance ${gross['min_var'] / 1e6:,.0f}M.", '']
     dg = h.get('diagnostics')
     if dg:
-        cols = ['key_rate', 'pca3_oracle', 'pca3_750', 'pca3_250', 'pca3_1500', 'pca4_750']
-        short = {'key_rate': 'Key rates', 'pca3_oracle': 'PCA 3, look-ahead loadings', 'pca3_750': 'PCA 3, 750 days',
-                 'pca3_250': 'PCA 3, 250 days', 'pca3_1500': 'PCA 3, 1,500 days', 'pca4_750': 'PCA 4, 750 days'}
-        out += ['**Why the PCA hedge leaves more risk** (risk left, share of the unhedged daily standard deviation)', '',
+        cols = ['key_rate', 'min_var_750', 'pca3_750', 'pca3_oracle', 'ns3_dl', 'pca3_250', 'pca4_750']
+        short = {'key_rate': 'Key rates', 'min_var_750': 'Min-variance, full cov.', 'pca3_750': 'PCA 3 (published)',
+                 'pca3_oracle': 'PCA 3, look-ahead', 'ns3_dl': 'Nelson-Siegel durations', 'pca3_250': 'PCA 3, 250 days',
+                 'pca4_750': 'PCA 4'}
+        out += ['**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; '
+                '750-day windows unless stated)', '',
                 '| Period | ' + ' | '.join(short[c] for c in cols) + ' |', '|---|' + '---:|' * len(cols)]
         for row in dg['table']:
             out.append(f"| {row['period']} | " + ' | '.join(f"{row[c]:.1%}" for c in cols) + ' |')
+        dm = {row['period']: row for row in dg['table']}
+        out += ['', 'Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): '
+                + '; '.join(f"{p}: min-variance {dm[p]['dm_vs_key_rate']['min_var_750']:+.1f}, PCA {dm[p]['dm_vs_key_rate']['pca3_750']:+.1f}"
+                            for p in ('Full sample', '2008 crisis', '2013 taper tantrum')) + '.']
         out += ['', f"Three factors explain {dg['yield_var_explained']:.1%} of the variance of daily yield changes, which leaves "
                 f"{dg['yield_resid_sd']:.0%} in standard-deviation terms, and {dg['book_var_explained']:.2%} of this book's P&L variance "
                 f"({dg['book_resid_sd']:.1%} in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: "

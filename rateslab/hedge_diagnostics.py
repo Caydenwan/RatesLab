@@ -1,4 +1,4 @@
-"""Why does the PCA hedge leave more risk than the key-rate hedge, and why more in crises?
+"""Why does the PCA hedge leave more risk than the key-rate hedge, and what fixes it?
 
 The out-of-sample test in hedging.py shows the three-factor PCA hedge leaving 5.4% of the
 book's daily risk over the full sample and about 10% in 2008-09, against 1.6% and 2.1% for
@@ -10,8 +10,16 @@ key rates. This module takes the gap apart into two effects:
   estimation   The real hedge uses loadings from the previous 750 trading days. When the
                covariance of curve moves changes, those loadings lag.
 
-It also tests the obvious fixes: a shorter or longer estimation window, an expanding window,
-and a fourth factor.
+It also tests the obvious fixes (a shorter or longer window, an expanding window, a fourth
+factor), a parametric factor model with no estimated loadings (Nelson-Siegel factor durations,
+Diebold-Li decay fixed in advance), and the hedge the factor step was standing in for: minimum
+variance of the hedged P&L under the full covariance of yield changes, from the same 750-day
+window (sample covariance, and an EWMA alternative). After the large factors are hedged, the
+residual consists of exactly the directions a three-factor model discards, so optimising on the
+full covariance rather than on three eigenvectors is what matters.
+
+Differences in squared hedged P&L against key rates are tested with Diebold-Mariano statistics
+(Newey-West, 10 lags).
 
 All hedges are rebuilt from the same daily cash-flow exposures as hedging.run, so the baseline
 reproduces the published PCA result exactly. The exposure of a cash flow to a shift is linear
@@ -39,7 +47,25 @@ VARIANTS = {
     'pca3_expanding': 'PCA, 3 factors, expanding window',
     'pca4_750': 'PCA, 4 factors, 750-day window',
     'pca3_oracle': 'PCA, 3 factors, loadings from the period itself (look-ahead)',
+    'ns3_dl': 'Nelson-Siegel factor durations (Diebold-Li decay, no estimation)',
+    'min_var_750': 'Min-variance, full covariance, 750-day window',
+    'min_var_ewma63': 'Min-variance, full covariance, EWMA (63-day half-life)',
 }
+NS_DECAY = 0.0609 * 12          # Diebold and Li (2006): 0.0609 per month
+
+
+def ns_loadings(tenors) -> np.ndarray:
+    x = NS_DECAY * np.asarray(tenors, float)
+    slope = (1 - np.exp(-x)) / x
+    return np.column_stack([np.ones_like(x), slope, slope - np.exp(-x)])
+
+
+def diebold_mariano(a: np.ndarray, b: np.ndarray, lags: int = 10) -> float:
+    """t-statistic for mean(a^2 - b^2) with a Newey-West variance: positive means a hedges worse than b."""
+    d = np.asarray(a) ** 2 - np.asarray(b) ** 2
+    u, T = d - d.mean(), len(d)
+    var = u @ u / T + 2 * sum((1 - k / (lags + 1)) * (u[k:] @ u[:-k]) / T for k in range(1, lags + 1))
+    return float(d.mean() / np.sqrt(var / T))
 
 
 def daily_exposures(par: pd.DataFrame) -> dict:
@@ -103,6 +129,19 @@ def run(par: pd.DataFrame, E: dict | None = None) -> tuple[pd.DataFrame, pd.Data
             x[n], gr[n] = bp[i] + h @ ip[i], np.abs(h).sum()
         res[key], gross[key] = x, gr
     res['pca3_oracle'] = np.array([bp[i] + _pca_ratios(E, i, oracle_for(when[n])) @ ip[i] for n, i in enumerate(days)])
+    Lns = ns_loadings([TENORS[c] for c in PCA_TENORS])
+    res['ns3_dl'] = np.array([bp[i] + _pca_ratios(E, i, Lns) @ ip[i] for i in days])
+    x, cov = np.zeros(len(days)), None
+    for n, i in enumerate(days):
+        if cov is None or (i - W - 1) % R == 0:
+            cov = np.cov(ch[i - W + 1:i + 1], rowvar=False)
+        x[n] = bp[i] + hedging.min_variance(E['g'][i], E['G'][i], cov) @ ip[i]
+    res['min_var_750'] = x
+    a, cov, x = 1 - 0.5 ** (1 / 63), np.cov(ch[1:W + 1], rowvar=False), np.zeros(len(days))
+    for n, i in enumerate(days):
+        cov = (1 - a) * cov + a * np.outer(ch[i], ch[i])
+        x[n] = bp[i] + hedging.min_variance(E['g'][i], E['G'][i], cov) @ ip[i]
+    res['min_var_ewma63'] = x
     return pd.DataFrame(res, index=when), pd.DataFrame(gross, index=when)
 
 
@@ -115,7 +154,9 @@ def summary(par: pd.DataFrame) -> dict:
         if len(d) < 20:
             continue
         base = d['unhedged'].std()
-        table.append({'period': name, **{v: float(d[v].std() / base) for v in VARIANTS}})
+        table.append({'period': name, **{v: float(d[v].std() / base) for v in VARIANTS},
+                      'dm_vs_key_rate': {v: diebold_mariano(d[v], d['key_rate']) for v in VARIANTS if v != 'key_rate'},
+                      'dm_pca_vs_min_var': diebold_mariano(d['pca3_750'], d['min_var_750'])})
 
     # Variance explained by three factors: of yield changes, and of this book's P&L (full sample, in-sample)
     ch = (par[PCA_TENORS].dropna().diff().dropna() * 1e4).to_numpy()

@@ -14,26 +14,28 @@
 
 **Out-of-sample hedge test** (USD 100 million 20-year level-payment fixed-rate loan pool at 5%; daily P&L from curve moves, 1996-10-02 to 2026-12-04)
 
-| Period | Unhedged | Parallel DV01 (10Y only) | Key-rate DV01 (2/5/10/20Y) | PCA, 3 factors (2/5/10/20Y) |
-|---|---:|---:|---:|---:|
-| Full sample | $545k | $71k (13.0%) | $9k (1.6%) | $29k (5.4%) |
-| 2008 crisis | $878k | $128k (14.6%) | $18k (2.1%) | $90k (10.2%) |
-| 2013 taper tantrum | $564k | $65k (11.6%) | $10k (1.7%) | $10k (1.8%) |
-| COVID 2020 | $1,105k | $140k (12.7%) | $13k (1.1%) | $30k (2.7%) |
-| 2022 hiking cycle | $707k | $88k (12.5%) | $8k (1.2%) | $15k (2.1%) |
+| Period | Unhedged | Parallel DV01 (10Y only) | Key-rate DV01 (2/5/10/20Y) | PCA, 3 factors (2/5/10/20Y) | Min-variance, full covariance (2/5/10/20Y) |
+|---|---:|---:|---:|---:|---:|
+| Full sample | $545k | $71k (13.0%) | $9k (1.6%) | $29k (5.4%) | $9k (1.7%) |
+| 2008 crisis | $878k | $128k (14.6%) | $18k (2.1%) | $90k (10.2%) | $18k (2.1%) |
+| 2013 taper tantrum | $564k | $65k (11.6%) | $10k (1.7%) | $10k (1.8%) | $8k (1.5%) |
+| COVID 2020 | $1,105k | $140k (12.7%) | $13k (1.1%) | $30k (2.7%) | $14k (1.2%) |
+| 2022 hiking cycle | $707k | $88k (12.5%) | $8k (1.2%) | $15k (2.1%) | $9k (1.2%) |
 
-Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M.
+Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M, min-variance $111M.
 
-**Why the PCA hedge leaves more risk** (risk left, share of the unhedged daily standard deviation)
+**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; 750-day windows unless stated)
 
-| Period | Key rates | PCA 3, look-ahead loadings | PCA 3, 750 days | PCA 3, 250 days | PCA 3, 1,500 days | PCA 4, 750 days |
-|---|---:|---:|---:|---:|---:|---:|
-| Full sample | 1.6% | 3.4% | 5.4% | 3.8% | 5.8% | 118.5% |
-| 1998 (Aug-Dec) | 2.3% | 3.0% | 20.8% | 5.6% | 14.0% | 54.9% |
-| 2008 crisis | 2.1% | 4.4% | 10.2% | 6.8% | 10.3% | 214.2% |
-| 2013 taper tantrum | 1.7% | 2.0% | 1.8% | 2.3% | 3.8% | 1.6% |
-| COVID 2020 | 1.1% | 1.9% | 2.7% | 2.2% | 2.4% | 4.1% |
-| 2022 hiking cycle | 1.2% | 1.7% | 2.1% | 2.4% | 2.1% | 3.0% |
+| Period | Key rates | Min-variance, full cov. | PCA 3 (published) | PCA 3, look-ahead | Nelson-Siegel durations | PCA 3, 250 days | PCA 4 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Full sample | 1.6% | 1.7% | 5.4% | 3.4% | 3.1% | 3.8% | 118.5% |
+| 1998 (Aug-Dec) | 2.3% | 2.7% | 20.8% | 3.0% | 4.9% | 5.6% | 54.9% |
+| 2008 crisis | 2.1% | 2.1% | 10.2% | 4.4% | 3.6% | 6.8% | 214.2% |
+| 2013 taper tantrum | 1.7% | 1.5% | 1.8% | 2.0% | 3.0% | 2.3% | 1.6% |
+| COVID 2020 | 1.1% | 1.2% | 2.7% | 1.9% | 2.6% | 2.2% | 4.1% |
+| 2022 hiking cycle | 1.2% | 1.2% | 2.1% | 1.7% | 2.7% | 2.4% | 3.0% |
+
+Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): Full sample: min-variance +6.1, PCA +6.1; 2008 crisis: min-variance +0.9, PCA +4.5; 2013 taper tantrum: min-variance -2.9, PCA +1.3.
 
 Three factors explain 96.8% of the variance of daily yield changes, which leaves 18% in standard-deviation terms, and 99.75% of this book's P&L variance (5.0% in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is $124M and the 95th percentile $785M per $100M book.
 
