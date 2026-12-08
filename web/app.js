@@ -73,7 +73,7 @@ function render() {
   <div class="card" id="hedging"><h2>Hedging out of sample</h2><p class="sub">${esc(h.book)}, hedged every day with Treasuries using only that day's information, then revalued on the next day's real curve. ${esc(h.first.slice(0, 4))} to ${esc(h.last)}.</p>
     ${segs('hperiod', [...new Set(h.summary.map(r => r.period))].map(p => [p, p]), state.period)}
     <div id="hedgetable"></div>
-    <h3 class="mt">Residual risk over time</h3><p class="sub">Standard deviation of daily hedged P&L over the previous three months (log scale). Note the PCA hedge breaking down in 1998 and 2008-2009. The min-variance hedge uses the same 750 days of data but optimises on the full covariance instead of three factors, and tracks key rates.</p>
+    <h3 class="mt">Residual risk over time</h3><p class="sub">Standard deviation of daily hedged P&L over the previous three months (log scale). Note the PCA hedge breaking down in 1998 and 2008-2009. The min-variance hedge uses the same 750 days of data but minimises the hedged variance instead of neutralising three factors, and stays close to key rates.</p>
     <div id="hedgeroll" class="chart"></div></div>
 
   <div class="card" id="irrbb"><h2>Bank interest rate risk (IRRBB)</h2><p class="sub" id="irrbb-sub"></p>

@@ -50,6 +50,9 @@ VARIANTS = {
     'ns3_dl': 'Nelson-Siegel factor durations (Diebold-Li decay, no estimation)',
     'min_var_750': 'Min-variance, full covariance, 750-day window',
     'min_var_ewma63': 'Min-variance, full covariance, EWMA (63-day half-life)',
+    'mv_factor1': 'Min-variance, 1-factor risk model (factor + specific risk)',
+    'mv_factor3': 'Min-variance, 3-factor risk model (factor + specific risk)',
+    'pca3_neutral_then_mv': 'PCA, 3 factors neutralised, spare degree of freedom used to minimise variance',
 }
 NS_DECAY = 0.0609 * 12          # Diebold and Li (2006): 0.0609 per month
 
@@ -96,7 +99,7 @@ def _pca_ratios(E: dict, i: int, L: np.ndarray) -> np.ndarray:
     return -np.linalg.pinv(F) @ f
 
 
-def run(par: pd.DataFrame, E: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def run(par: pd.DataFrame, E: dict | None = None) -> tuple[pd.DataFrame, dict]:
     """Daily hedged P&L for every variant (same days as hedging.run), and gross PCA notionals."""
     E = E or daily_exposures(par)
     W, R = hedging.PCA_WINDOW, hedging.PCA_REFIT
@@ -127,7 +130,7 @@ def run(par: pd.DataFrame, E: dict | None = None) -> tuple[pd.DataFrame, pd.Data
                 L = pca(ch[lo:i + 1], k=k)['loadings']
             h = _pca_ratios(E, i, L)
             x[n], gr[n] = bp[i] + h @ ip[i], np.abs(h).sum()
-        res[key], gross[key] = x, gr
+        res[key], gross[key] = x, pd.Series(gr)
     res['pca3_oracle'] = np.array([bp[i] + _pca_ratios(E, i, oracle_for(when[n])) @ ip[i] for n, i in enumerate(days)])
     Lns = ns_loadings([TENORS[c] for c in PCA_TENORS])
     res['ns3_dl'] = np.array([bp[i] + _pca_ratios(E, i, Lns) @ ip[i] for i in days])
@@ -142,7 +145,37 @@ def run(par: pd.DataFrame, E: dict | None = None) -> tuple[pd.DataFrame, pd.Data
         cov = (1 - a) * cov + a * np.outer(ch[i], ch[i])
         x[n] = bp[i] + hedging.min_variance(E['g'][i], E['G'][i], cov) @ ip[i]
     res['min_var_ewma63'] = x
-    return pd.DataFrame(res, index=when), pd.DataFrame(gross, index=when)
+
+    # Same factors, different objective: minimise variance under a factor risk model
+    # (k factors from the 750-day window plus specific variance per tenor), and a PCA hedge that
+    # neutralises the three factors exactly but spends its one spare degree of freedom on variance.
+    fx = {k: np.zeros(len(days)) for k in ('mv_factor1', 'mv_factor3', 'pca3_neutral_then_mv')}
+    turn = {k: [] for k in ('key_rate', 'pca3_750', 'min_var_750', 'mv_factor3')}
+    cov = None
+    for n, i in enumerate(days):
+        if cov is None or (i - W - 1) % R == 0:
+            cov = np.cov(ch[i - W + 1:i + 1], rowvar=False)
+            vals, vecs = np.linalg.eigh(cov)
+            o = np.argsort(vals)[::-1]
+            vals, vecs = vals[o], vecs[:, o]
+            risk = {}
+            for k in (1, 3):
+                Sk = vecs[:, :k] @ np.diag(vals[:k]) @ vecs[:, :k].T
+                risk[k] = Sk + np.diag(np.clip(np.diag(cov - Sk), 1e-8, None))
+            L3 = vecs[:, :3]
+        g_i, G_i = E['g'][i], E['G'][i]
+        h1, h3 = hedging.min_variance(g_i, G_i, risk[1]), hedging.min_variance(g_i, G_i, risk[3])
+        F = L3.T @ G_i
+        h0 = -np.linalg.pinv(F) @ (L3.T @ g_i)
+        null = np.linalg.svd(F)[2][-1]
+        e0, d = g_i + G_i @ h0, G_i @ null
+        hn = h0 - (d @ cov @ e0) / (d @ cov @ d) * null
+        fx['mv_factor1'][n], fx['mv_factor3'][n], fx['pca3_neutral_then_mv'][n] = bp[i] + h1 @ ip[i], bp[i] + h3 @ ip[i], bp[i] + hn @ ip[i]
+        turn['key_rate'].append(E['h_key'][i]); turn['mv_factor3'].append(h3)
+        turn['min_var_750'].append(hedging.min_variance(g_i, G_i, cov)); turn['pca3_750'].append(h0)
+    res.update(fx)
+    gross['turnover'] = {k: float(np.abs(np.diff(np.array(v), axis=0)).sum(1).mean()) for k, v in turn.items()}
+    return pd.DataFrame(res, index=when), gross
 
 
 def summary(par: pd.DataFrame) -> dict:
@@ -156,7 +189,8 @@ def summary(par: pd.DataFrame) -> dict:
         base = d['unhedged'].std()
         table.append({'period': name, **{v: float(d[v].std() / base) for v in VARIANTS},
                       'dm_vs_key_rate': {v: diebold_mariano(d[v], d['key_rate']) for v in VARIANTS if v != 'key_rate'},
-                      'dm_pca_vs_min_var': diebold_mariano(d['pca3_750'], d['min_var_750'])})
+                      'dm_pca_vs_min_var': diebold_mariano(d['pca3_750'], d['min_var_750']),
+                      'dm_factor3_vs_min_var': diebold_mariano(d['mv_factor3'], d['min_var_750'])})
 
     # Variance explained by three factors: of yield changes, and of this book's P&L (full sample, in-sample)
     ch = (par[PCA_TENORS].dropna().diff().dropna() * 1e4).to_numpy()
@@ -172,6 +206,7 @@ def summary(par: pd.DataFrame) -> dict:
         'variants': VARIANTS, 'table': table,
         'yield_var_explained': yield_r2, 'yield_resid_sd': float(np.sqrt(1 - yield_r2)),
         'book_var_explained': book_r2, 'book_resid_sd': float(np.sqrt(1 - book_r2)),
-        'gross_median': {k: float(v.median()) for k, v in gross.items()},
-        'gross_p95': {k: float(v.quantile(.95)) for k, v in gross.items()},
+        'gross_median': {k: float(v.median()) for k, v in gross.items() if k != 'turnover'},
+        'gross_p95': {k: float(v.quantile(.95)) for k, v in gross.items() if k != 'turnover'},
+        'turnover_per_day': gross['turnover'],
     }

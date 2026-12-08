@@ -19,7 +19,7 @@ Daily Treasury constant-maturity par yields from the Federal Reserve H.15 releas
 
 1. **Bootstrap is exact, NSS is smooth, and you need both.** The bootstrap reprices every input exactly and matches QuantLib to 1e-10 in discount factors, but its forward curve jumps at each input tenor. Six-parameter NSS misses the inputs by a median of about 3 bp (95th percentile about 7 bp) but gives a smooth forward curve. Use the bootstrap to price, NSS to describe and simulate.
 2. **Three factors explain about 97% of daily moves.** Level about 81%, slope about 10%, curvature about 5%. The structure is stable: level's share ranges from 78% (2008-2015, rates near zero, when the short end could not move) to 85% (2022 onward).
-3. **Hedging: what fails is factor truncation, not the crisis.** A $100M 20-year amortizing loan pool hedged daily out of sample keeps 13% of its daily P&L volatility with one 10-year Treasury (DV01), 1.6% with key rates at 2, 5, 10 and 20 years (2.1% in 2008-09), and 5.4% with a three-factor PCA hedge (10.2% in 2008-09, 20.8% in late 1998). Once a hedge removes the large factors, its residual consists of exactly the directions a three-factor model discards, so the factor hedge is blind to what is left: even with loadings estimated on the crisis itself (a look-ahead benchmark) it leaves 4.4% in 2008-09. Optimising the hedge on the full covariance of the same 750 days, instead of on its first three eigenvectors, closes the gap: 1.7% over the full sample, 2.1% in 2008-09, 2.7% in late 1998. It is statistically indistinguishable from key rates in 2008-09 (Diebold-Mariano t = 0.9), better in the 2013 taper tantrum (t = -2.9) and slightly worse over the full sample (1.67% against 1.59%). Shorter or expanding windows, a fourth factor (unstable, with gross positions of several times the book), Nelson-Siegel factor durations and an EWMA covariance do not change the conclusion ([hedge_diagnostics.py](rateslab/hedge_diagnostics.py)). Three factors explain 97% of yield variance, but that is 18% in standard-deviation terms, and hedging error is measured in standard deviation.
+3. **Hedging: neutralising factors is not the same as minimising risk.** A $100M 20-year amortizing loan pool, hedged daily out of sample with 2, 5, 10 and 20-year Treasuries, keeps 13% of its daily P&L volatility with one 10-year bond (DV01), 1.6% with key rates (2.1% in 2008-09) and 5.4% with the textbook PCA hedge, which sets the exposure to each of three factors to zero (10.2% in 2008-09, 20.8% in late 1998). The gap is not estimation: with loadings estimated on the crisis itself (look-ahead) the factor-neutral hedge still leaves 4.4% in 2008-09. Nor is it the number of factors: minimising hedged variance under a factor risk model from the same window (factors plus specific risk per tenor) leaves 1.9% with three factors and 2.0% with one. What fails is the construction. Exact factor neutrality leaves specific risk unmanaged, costs 4.4% even when its spare degree of freedom is spent on variance, and trades about twice as much as key rates. Minimising variance under the full covariance of the same 750 days gives 1.7% (2.1% in 2008-09, 2.7% in late 1998): level with key rates in 2008-09 (Diebold-Mariano t = 0.9), better in the 2013 taper tantrum (t = -2.9), slightly worse over the full sample (1.67% against 1.59%) and in late 1998. Shorter or expanding windows, a fourth factor, Nelson-Siegel factor durations and an EWMA covariance do not change the conclusion ([hedge_diagnostics.py](rateslab/hedge_diagnostics.py)).
 4. **The stylized bank fails the Basel outlier test.** With deposits modelled at a 4-year average life and 35% beta, a 200 bp parallel rise cuts economic value of equity by about 27% of Tier 1 capital, above the 15% supervisory outlier threshold, while 12-month net interest income rises. Earnings and value point in opposite directions. Rebuilding the same bank on the end-2021 curve and revaluing it on the October 2022 curve loses about $570M of economic value, roughly half of Tier 1: the mechanism behind the 2023 regional bank stress.
 5. **Deposit assumptions move the answer as much as the shock does.** Lengthening core deposit life from 2 to 5 years shrinks the parallel-up loss in economic value from about 35% to 25% of Tier 1. Raising deposit beta from 0.2 to 0.7 turns the 12-month earnings effect of the same shock from a gain of about $34M into a loss of about $21M. These two inputs are judgment calls in every bank, which is why model validators focus on them.
 
@@ -57,20 +57,20 @@ Daily Treasury constant-maturity par yields from the Federal Reserve H.15 releas
 
 Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M, min-variance $111M.
 
-**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; 750-day windows unless stated)
+**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; 750-day windows; risk models are k factors plus specific variance per tenor)
 
-| Period | Key rates | Min-variance, full cov. | PCA 3 (published) | PCA 3, look-ahead | Nelson-Siegel durations | PCA 3, 250 days | PCA 4 |
+| Period | Key rates | Min-var, full cov. | Min-var, 3-factor risk model | Min-var, 1-factor risk model | PCA factor-neutral (published) | PCA factor-neutral, look-ahead | PCA factor-neutral + spare d.o.f. on variance |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Full sample | 1.6% | 1.7% | 5.4% | 3.4% | 3.1% | 3.8% | 118.5% |
-| 1998 (Aug-Dec) | 2.3% | 2.7% | 20.8% | 3.0% | 4.9% | 5.6% | 54.9% |
-| 2008 crisis | 2.1% | 2.1% | 10.2% | 4.4% | 3.6% | 6.8% | 214.2% |
-| 2013 taper tantrum | 1.7% | 1.5% | 1.8% | 2.0% | 3.0% | 2.3% | 1.6% |
-| COVID 2020 | 1.1% | 1.2% | 2.7% | 1.9% | 2.6% | 2.2% | 4.1% |
-| 2022 hiking cycle | 1.2% | 1.2% | 2.1% | 1.7% | 2.7% | 2.4% | 3.0% |
+| Full sample | 1.6% | 1.7% | 1.9% | 2.0% | 5.4% | 3.4% | 4.4% |
+| 1998 (Aug-Dec) | 2.3% | 2.7% | 3.0% | 2.6% | 20.8% | 3.0% | 16.8% |
+| 2008 crisis | 2.1% | 2.1% | 2.3% | 2.3% | 10.2% | 4.4% | 8.8% |
+| 2013 taper tantrum | 1.7% | 1.5% | 1.5% | 2.7% | 1.8% | 2.0% | 1.4% |
+| COVID 2020 | 1.1% | 1.2% | 1.6% | 1.4% | 2.7% | 1.9% | 1.8% |
+| 2022 hiking cycle | 1.2% | 1.2% | 1.4% | 1.6% | 2.1% | 1.7% | 1.2% |
 
 Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): Full sample: min-variance +6.1, PCA +6.1; 2008 crisis: min-variance +0.9, PCA +4.5; 2013 taper tantrum: min-variance -2.9, PCA +1.3.
 
-Three factors explain 96.8% of the variance of daily yield changes, which leaves 18% in standard-deviation terms, and 99.75% of this book's P&L variance (5.0% in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is $124M and the 95th percentile $785M per $100M book.
+Average daily trading (sum of absolute changes in hedge notional): key rates $0.45M, full-covariance min-variance $0.44M, 3-factor risk model $0.46M, factor-neutral PCA $0.87M. Also tested (see the diagnostics data): 250, 1,500-day and expanding windows, a fourth factor (median gross notional $124M, 95th percentile $785M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are estimated on the evaluation period itself: a benchmark, not a tradable strategy.
 
 **IRRBB, stylized $10B bank** (curve as of 2026-12-04; Tier 1 1.20B)
 

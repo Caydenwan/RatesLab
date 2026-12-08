@@ -265,12 +265,12 @@ def readme_tables(site: dict) -> str:
             f"min-variance ${gross['min_var'] / 1e6:,.0f}M.", '']
     dg = h.get('diagnostics')
     if dg:
-        cols = ['key_rate', 'min_var_750', 'pca3_750', 'pca3_oracle', 'ns3_dl', 'pca3_250', 'pca4_750']
-        short = {'key_rate': 'Key rates', 'min_var_750': 'Min-variance, full cov.', 'pca3_750': 'PCA 3 (published)',
-                 'pca3_oracle': 'PCA 3, look-ahead', 'ns3_dl': 'Nelson-Siegel durations', 'pca3_250': 'PCA 3, 250 days',
-                 'pca4_750': 'PCA 4'}
+        cols = ['key_rate', 'min_var_750', 'mv_factor3', 'mv_factor1', 'pca3_750', 'pca3_oracle', 'pca3_neutral_then_mv']
+        short = {'key_rate': 'Key rates', 'min_var_750': 'Min-var, full cov.', 'mv_factor3': 'Min-var, 3-factor risk model',
+                 'mv_factor1': 'Min-var, 1-factor risk model', 'pca3_750': 'PCA factor-neutral (published)',
+                 'pca3_oracle': 'PCA factor-neutral, look-ahead', 'pca3_neutral_then_mv': 'PCA factor-neutral + spare d.o.f. on variance'}
         out += ['**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; '
-                '750-day windows unless stated)', '',
+                '750-day windows; risk models are k factors plus specific variance per tenor)', '',
                 '| Period | ' + ' | '.join(short[c] for c in cols) + ' |', '|---|' + '---:|' * len(cols)]
         for row in dg['table']:
             out.append(f"| {row['period']} | " + ' | '.join(f"{row[c]:.1%}" for c in cols) + ' |')
@@ -278,12 +278,13 @@ def readme_tables(site: dict) -> str:
         out += ['', 'Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): '
                 + '; '.join(f"{p}: min-variance {dm[p]['dm_vs_key_rate']['min_var_750']:+.1f}, PCA {dm[p]['dm_vs_key_rate']['pca3_750']:+.1f}"
                             for p in ('Full sample', '2008 crisis', '2013 taper tantrum')) + '.']
-        out += ['', f"Three factors explain {dg['yield_var_explained']:.1%} of the variance of daily yield changes, which leaves "
-                f"{dg['yield_resid_sd']:.0%} in standard-deviation terms, and {dg['book_var_explained']:.2%} of this book's P&L variance "
-                f"({dg['book_resid_sd']:.1%} in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: "
-                "a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is "
-                f"${dg['gross_median']['pca4_750'] / 1e6:,.0f}M and the 95th percentile ${dg['gross_p95']['pca4_750'] / 1e6:,.0f}M "
-                "per $100M book.", '']
+        tv = dg['turnover_per_day']
+        out += ['', f"Average daily trading (sum of absolute changes in hedge notional): key rates ${tv['key_rate'] / 1e6:.2f}M, "
+                f"full-covariance min-variance ${tv['min_var_750'] / 1e6:.2f}M, 3-factor risk model ${tv['mv_factor3'] / 1e6:.2f}M, "
+                f"factor-neutral PCA ${tv['pca3_750'] / 1e6:.2f}M. Also tested (see the diagnostics data): 250, 1,500-day and expanding windows, "
+                f"a fourth factor (median gross notional ${dg['gross_median']['pca4_750'] / 1e6:,.0f}M, 95th percentile "
+                f"${dg['gross_p95']['pca4_750'] / 1e6:,.0f}M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are "
+                "estimated on the evaluation period itself: a benchmark, not a tradable strategy.", '']
     out += [f"**IRRBB, stylized $10B bank** (curve as of {i['as_of']}; Tier 1 {fmt_money(i['tier1'])})", '',
             '| Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |', '|---|---:|---:|---:|']
     for row in i['table']:

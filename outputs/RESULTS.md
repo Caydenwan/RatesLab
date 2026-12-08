@@ -24,20 +24,20 @@
 
 Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M, min-variance $111M.
 
-**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; 750-day windows unless stated)
+**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; 750-day windows; risk models are k factors plus specific variance per tenor)
 
-| Period | Key rates | Min-variance, full cov. | PCA 3 (published) | PCA 3, look-ahead | Nelson-Siegel durations | PCA 3, 250 days | PCA 4 |
+| Period | Key rates | Min-var, full cov. | Min-var, 3-factor risk model | Min-var, 1-factor risk model | PCA factor-neutral (published) | PCA factor-neutral, look-ahead | PCA factor-neutral + spare d.o.f. on variance |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Full sample | 1.6% | 1.7% | 5.4% | 3.4% | 3.1% | 3.8% | 118.5% |
-| 1998 (Aug-Dec) | 2.3% | 2.7% | 20.8% | 3.0% | 4.9% | 5.6% | 54.9% |
-| 2008 crisis | 2.1% | 2.1% | 10.2% | 4.4% | 3.6% | 6.8% | 214.2% |
-| 2013 taper tantrum | 1.7% | 1.5% | 1.8% | 2.0% | 3.0% | 2.3% | 1.6% |
-| COVID 2020 | 1.1% | 1.2% | 2.7% | 1.9% | 2.6% | 2.2% | 4.1% |
-| 2022 hiking cycle | 1.2% | 1.2% | 2.1% | 1.7% | 2.7% | 2.4% | 3.0% |
+| Full sample | 1.6% | 1.7% | 1.9% | 2.0% | 5.4% | 3.4% | 4.4% |
+| 1998 (Aug-Dec) | 2.3% | 2.7% | 3.0% | 2.6% | 20.8% | 3.0% | 16.8% |
+| 2008 crisis | 2.1% | 2.1% | 2.3% | 2.3% | 10.2% | 4.4% | 8.8% |
+| 2013 taper tantrum | 1.7% | 1.5% | 1.5% | 2.7% | 1.8% | 2.0% | 1.4% |
+| COVID 2020 | 1.1% | 1.2% | 1.6% | 1.4% | 2.7% | 1.9% | 1.8% |
+| 2022 hiking cycle | 1.2% | 1.2% | 1.4% | 1.6% | 2.1% | 1.7% | 1.2% |
 
 Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): Full sample: min-variance +6.1, PCA +6.1; 2008 crisis: min-variance +0.9, PCA +4.5; 2013 taper tantrum: min-variance -2.9, PCA +1.3.
 
-Three factors explain 96.8% of the variance of daily yield changes, which leaves 18% in standard-deviation terms, and 99.75% of this book's P&L variance (5.0% in standard deviation). Look-ahead loadings are estimated on the evaluation period itself: a benchmark for a three-factor hedge, not a tradable strategy. With four factors the median gross notional is $124M and the 95th percentile $785M per $100M book.
+Average daily trading (sum of absolute changes in hedge notional): key rates $0.45M, full-covariance min-variance $0.44M, 3-factor risk model $0.46M, factor-neutral PCA $0.87M. Also tested (see the diagnostics data): 250, 1,500-day and expanding windows, a fourth factor (median gross notional $124M, 95th percentile $785M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are estimated on the evaluation period itself: a benchmark, not a tradable strategy.
 
 **IRRBB, stylized $10B bank** (curve as of 2026-12-04; Tier 1 1.20B)
 

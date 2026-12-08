@@ -11116,7 +11116,10 @@
     "pca3_oracle": "PCA, 3 factors, loadings from the period itself (look-ahead)",
     "ns3_dl": "Nelson-Siegel factor durations (Diebold-Li decay, no estimation)",
     "min_var_750": "Min-variance, full covariance, 750-day window",
-    "min_var_ewma63": "Min-variance, full covariance, EWMA (63-day half-life)"
+    "min_var_ewma63": "Min-variance, full covariance, EWMA (63-day half-life)",
+    "mv_factor1": "Min-variance, 1-factor risk model (factor + specific risk)",
+    "mv_factor3": "Min-variance, 3-factor risk model (factor + specific risk)",
+    "pca3_neutral_then_mv": "PCA, 3 factors neutralised, spare degree of freedom used to minimise variance"
    },
    "table": [
     {
@@ -11131,6 +11134,9 @@
      "ns3_dl": 0.03065361789477307,
      "min_var_750": 0.01672869212799411,
      "min_var_ewma63": 0.016606225068491073,
+     "mv_factor1": 0.019710114621678917,
+     "mv_factor3": 0.0188734447624969,
+     "pca3_neutral_then_mv": 0.04366328521180373,
      "dm_vs_key_rate": {
       "pca3_750": 6.1393766180227844,
       "pca3_250": 6.411046422101484,
@@ -11140,9 +11146,13 @@
       "pca3_oracle": 15.787371147559652,
       "ns3_dl": 17.601408332515394,
       "min_var_750": 6.0709410350087305,
-      "min_var_ewma63": 5.702107235493697
+      "min_var_ewma63": 5.702107235493697,
+      "mv_factor1": 13.50369898782498,
+      "mv_factor3": 10.103433100069893,
+      "pca3_neutral_then_mv": 5.332941502975588
      },
-     "dm_pca_vs_min_var": 6.084337677204444
+     "dm_pca_vs_min_var": 6.084337677204444,
+     "dm_factor3_vs_min_var": 9.442070525932122
     },
     {
      "period": "1998 (Aug-Dec)",
@@ -11156,6 +11166,9 @@
      "ns3_dl": 0.04949516779785111,
      "min_var_750": 0.027334707033345916,
      "min_var_ewma63": 0.026979277847105257,
+     "mv_factor1": 0.02602223845014361,
+     "mv_factor3": 0.029860830113971677,
+     "pca3_neutral_then_mv": 0.1680732302534727,
      "dm_vs_key_rate": {
       "pca3_750": 3.0558262183838667,
       "pca3_250": 3.3078857175028378,
@@ -11165,9 +11178,13 @@
       "pca3_oracle": 2.775037177630256,
       "ns3_dl": 4.484827406038867,
       "min_var_750": 2.847502972797027,
-      "min_var_ewma63": 2.5129899777479827
+      "min_var_ewma63": 2.5129899777479827,
+      "mv_factor1": 2.5201675149485223,
+      "mv_factor3": 3.6330394595950404,
+      "pca3_neutral_then_mv": 2.5723942099264336
      },
-     "dm_pca_vs_min_var": 3.047146619125224
+     "dm_pca_vs_min_var": 3.047146619125224,
+     "dm_factor3_vs_min_var": 3.426091157389905
     },
     {
      "period": "2008 crisis",
@@ -11181,6 +11198,9 @@
      "ns3_dl": 0.03649607694318645,
      "min_var_750": 0.02071273850857057,
      "min_var_ewma63": 0.020762764028102385,
+     "mv_factor1": 0.023392574709925878,
+     "mv_factor3": 0.023327039779334643,
+     "pca3_neutral_then_mv": 0.08821822128925817,
      "dm_vs_key_rate": {
       "pca3_750": 4.54822629708696,
       "pca3_250": 4.096835033184249,
@@ -11190,9 +11210,13 @@
       "pca3_oracle": 5.7867786589425085,
       "ns3_dl": 5.177635123086356,
       "min_var_750": 0.8611206240561475,
-      "min_var_ewma63": 1.0521490520683674
+      "min_var_ewma63": 1.0521490520683674,
+      "mv_factor1": 5.1390241338697615,
+      "mv_factor3": 6.347039064142579,
+      "pca3_neutral_then_mv": 4.737445739420196
      },
-     "dm_pca_vs_min_var": 4.538595922585226
+     "dm_pca_vs_min_var": 4.538595922585226,
+     "dm_factor3_vs_min_var": 5.311944754513166
     },
     {
      "period": "2013 taper tantrum",
@@ -11206,6 +11230,9 @@
      "ns3_dl": 0.03028304575867735,
      "min_var_750": 0.01482426145211766,
      "min_var_ewma63": 0.015830639418320403,
+     "mv_factor1": 0.026666350791098144,
+     "mv_factor3": 0.014947674063075478,
+     "pca3_neutral_then_mv": 0.014167804265959219,
      "dm_vs_key_rate": {
       "pca3_750": 1.2537139739486685,
       "pca3_250": 3.6478960556324442,
@@ -11215,9 +11242,13 @@
       "pca3_oracle": 2.5056794672476603,
       "ns3_dl": 5.012638297245619,
       "min_var_750": -2.9323437166500907,
-      "min_var_ewma63": -1.4890991618811067
+      "min_var_ewma63": -1.4890991618811067,
+      "mv_factor1": 4.3564551607297695,
+      "mv_factor3": -2.872606628948299,
+      "pca3_neutral_then_mv": -2.9656874759186924
      },
-     "dm_pca_vs_min_var": 4.004779576359773
+     "dm_pca_vs_min_var": 4.004779576359773,
+     "dm_factor3_vs_min_var": 0.6830493480546908
     },
     {
      "period": "COVID 2020",
@@ -11231,6 +11262,9 @@
      "ns3_dl": 0.0261416612909507,
      "min_var_750": 0.01240464881733968,
      "min_var_ewma63": 0.012069394699181647,
+     "mv_factor1": 0.01436067244631395,
+     "mv_factor3": 0.016438298529700426,
+     "pca3_neutral_then_mv": 0.01780349358429531,
      "dm_vs_key_rate": {
       "pca3_750": 1.9574184685237854,
       "pca3_250": 1.9607546531874842,
@@ -11240,9 +11274,13 @@
       "pca3_oracle": 3.2250509625758284,
       "ns3_dl": 2.95649422059322,
       "min_var_750": 0.8464984979018708,
-      "min_var_ewma63": 1.0259947222854429
+      "min_var_ewma63": 1.0259947222854429,
+      "mv_factor1": 1.811714089651067,
+      "mv_factor3": 1.482551381019589,
+      "pca3_neutral_then_mv": 1.1473204960425372
      },
-     "dm_pca_vs_min_var": 2.0027214437920837
+     "dm_pca_vs_min_var": 2.0027214437920837,
+     "dm_factor3_vs_min_var": 1.6615373722715063
     },
     {
      "period": "2022 hiking cycle",
@@ -11256,6 +11294,9 @@
      "ns3_dl": 0.02666792609127735,
      "min_var_750": 0.012310848543715175,
      "min_var_ewma63": 0.012135884905284992,
+     "mv_factor1": 0.015833330822936392,
+     "mv_factor3": 0.014245291182565999,
+     "pca3_neutral_then_mv": 0.012146297791686904,
      "dm_vs_key_rate": {
       "pca3_750": 7.817130663769746,
       "pca3_250": 5.911614440219164,
@@ -11265,9 +11306,13 @@
       "pca3_oracle": 8.214383042680431,
       "ns3_dl": 7.676999090358122,
       "min_var_750": 1.1682669713760123,
-      "min_var_ewma63": 0.3766609753802155
+      "min_var_ewma63": 0.3766609753802155,
+      "mv_factor1": 4.903154509090361,
+      "mv_factor3": 6.11868562020528,
+      "pca3_neutral_then_mv": 0.7356340170112697
      },
-     "dm_pca_vs_min_var": 7.641432902262593
+     "dm_pca_vs_min_var": 7.641432902262593,
+     "dm_factor3_vs_min_var": 5.272006377241345
     }
    ],
    "yield_var_explained": 0.9676879404117928,
@@ -11287,6 +11332,12 @@
     "pca3_1500": 160036823.12453946,
     "pca3_expanding": 166642659.9850021,
     "pca4_750": 784904269.7985084
+   },
+   "turnover_per_day": {
+    "key_rate": 452599.21743113524,
+    "pca3_750": 871792.1920765567,
+    "min_var_750": 440601.90718526114,
+    "mv_factor3": 462954.5843953417
    }
   }
  },
