@@ -33,7 +33,7 @@ import pandas as pd
 
 from . import hedging
 from .pca import PCA_TENORS, pca
-from .risk import CashFlows, amortizing_loan, from_loadings, par_bond
+from .risk import CashFlows, amortizing_loan, from_loadings, key_rate, par_bond
 from .treasury import TENORS
 
 PERIODS = {'Full sample': (None, None), '1998 (Aug-Dec)': ('1998-08-01', '1998-12-31'),
@@ -284,3 +284,114 @@ def robustness(par: pd.DataFrame, cost_bp: float = 1.0) -> dict:
                 costs[k] = {'turnover_per_day': float(t), 'cost_per_year': float(t * cost_bp * 1e-4 * 252),
                             'residual_sd_per_year': float(df[k].std() * np.sqrt(252))}
     return {'books': books, 'rebalance_every_days': rebalance, 'costs': costs, 'cost_bp': cost_bp}
+
+
+# ---------------------------------------------------------------- frontier methods
+FRONTIER = {
+    'poet': 'Min-variance, POET covariance (Fan, Liao and Mincheva 2013)',
+    'state_varying': 'Min-variance, state-varying covariance (after Pelger and Xiong 2022)',
+    'robust_stressed': 'Robust min-variance: worst of normal and stressed covariance',
+    'cvar': 'Min-CVaR 97.5% on the last 750 days (Rockafellar and Uryasev 2000)',
+    'kr_learned': 'Key rates + learned correction (decision-focused)',
+    'key_rate_6': 'Key rates, six bonds (2/3/5/7/10/20Y)',
+    'kr6_learned': 'Key rates, six bonds + learned correction',
+}
+
+
+def poet_cov(x: np.ndarray, k: int = 3, c: float = 0.5) -> np.ndarray:
+    """K principal factors plus a soft-thresholded residual covariance (POET)."""
+    S = np.cov(x, rowvar=False)
+    vals, vecs = np.linalg.eigh(S)
+    o = np.argsort(vals)[::-1]
+    vals, vecs = vals[o], vecs[:, o]
+    F = vecs[:, :k] @ np.diag(vals[:k]) @ vecs[:, :k].T
+    U = S - F
+    d = np.sqrt(np.diag(U))
+    thr = c * np.sqrt(np.log(S.shape[0]) / len(x)) * np.outer(d, d)
+    Ut = np.sign(U) * np.maximum(np.abs(U) - thr, 0)
+    np.fill_diagonal(Ut, np.diag(U))
+    return F + Ut
+
+
+def _cvar_hedge(scen: np.ndarray, g: np.ndarray, G: np.ndarray, alpha: float = .975) -> np.ndarray:
+    from scipy.optimize import linprog
+    T, k = len(scen), G.shape[1]
+    P0, PG = scen @ g, scen @ G
+    c = np.concatenate([np.zeros(k), [1.], np.full(T, 1 / ((1 - alpha) * T))])
+    A = np.hstack([-PG, -np.ones((T, 1)), -np.eye(T)])
+    sol = linprog(c, A_ub=A, b_ub=P0, bounds=[(None, None)] * (k + 1) + [(0, None)] * T, method='highs')
+    return sol.x[:k]
+
+
+def frontier(par: pd.DataFrame, E: dict | None = None) -> dict:
+    """Methods from current research, run on the same out-of-sample test as the published hedges."""
+    from scipy.optimize import minimize_scalar
+    E = E or daily_exposures(par)
+    W, R = hedging.PCA_WINDOW, hedging.PCA_REFIT
+    n = len(E['book_pnl'])
+    days = np.arange(W + 1, n - 1)
+    when = E['dates'][days + 1]
+    bp, ip, ch, g, G = E['book_pnl'], E['inst_pnl'], E['changes'], E['g'], E['G']
+    i10 = PCA_TENORS.index('10Y')
+    vol10 = pd.Series(ch[:, i10]).rolling(21).std().bfill().to_numpy()
+    kr_resid = bp + (E['h_key'] * ip).sum(1)
+    res = {'unhedged': bp[days], 'key_rate': kr_resid[days], 'min_var_750': np.zeros(len(days))}
+    for k in ('poet', 'state_varying', 'robust_stressed', 'cvar', 'kr_learned'):
+        res[k] = np.zeros(len(days))
+    for m, i in enumerate(days):
+        if m == 0 or (i - W - 1) % R == 0:
+            X = ch[i - W + 1:i + 1]
+            S, Sp = np.cov(X, rowvar=False), poet_cov(X)
+            st = vol10[1:i + 1]
+            w = np.exp(-0.5 * ((st - vol10[i]) / (0.5 * st.std())) ** 2)
+            w /= w.sum()
+            Xa = ch[1:i + 1]
+            mu = w @ Xa
+            Ss = (Xa - mu).T @ ((Xa - mu) * w[:, None])
+            roll = pd.Series(ch[1:i + 1, i10]).rolling(63).std().to_numpy()
+            j = int(np.nanargmax(roll)) + 1
+            Sx = np.cov(ch[j - 62:j + 1], rowvar=False)
+            dh, _ = hedging.learned_correction(kr_resid[i - W + 1:i], ip[i - W + 1:i])
+            h_cvar = _cvar_hedge(X, g[i], G[i])
+        gi, Gi = g[i], G[i]
+        mv = lambda C: hedging.min_variance(gi, Gi, C)
+        q = lambda C, h: (gi + Gi @ h) @ C @ (gi + Gi @ h)
+        base_n, base_s = q(S, mv(S)), q(Sx, mv(Sx))
+
+        def worst(a):
+            h = mv(a * S + (1 - a) * Sx)
+            return max(q(S, h) / base_n, q(Sx, h) / base_s)
+        a = minimize_scalar(worst, bounds=(0, 1), method='bounded', options={'xatol': 1e-3}).x
+        for key, h in (('min_var_750', mv(S)), ('poet', mv(Sp)), ('state_varying', mv(Ss)), ('robust_stressed', mv(a * S + (1 - a) * Sx)),
+                       ('cvar', h_cvar), ('kr_learned', E['h_key'][i] + dh)):
+            res[key][m] = bp[i] + h @ ip[i]
+
+    # Six hedge bonds: key rates at 2, 3, 5, 7, 10 and 20 years, with and without the learned correction
+    knots = (2., 3., 5., 7., 10., 20.)
+    p6 = par.dropna(subset=PCA_TENORS)
+    curves = hedging.curves_by_day(p6)
+    b = hedging.book()
+    ip6, h6 = np.zeros((n, 6)), np.zeros((n, 6))
+    for i in range(n - 1):
+        c0, c1 = curves[i], curves[i + 1]
+        inst = [par_bond(c0, t) for t in knots]
+        shifts = [key_rate(knots, k) for k in range(6)]
+        Ek = np.array([[x.exposure(c0, s) for x in inst] for s in shifts])
+        h6[i] = np.linalg.solve(Ek, -np.array([b.exposure(c0, s) for s in shifts]))
+        ip6[i] = [x.pv(c1) - x.pv(c0) for x in inst]
+    r6 = bp + (h6 * ip6).sum(1)
+    res['key_rate_6'], res['kr6_learned'] = r6[days], np.zeros(len(days))
+    for m, i in enumerate(days):
+        if m == 0 or (i - W - 1) % R == 0:
+            dh6, _ = hedging.learned_correction(r6[i - W + 1:i], ip6[i - W + 1:i])
+        res['kr6_learned'][m] = r6[i] + dh6 @ ip6[i]
+
+    df = pd.DataFrame(res, index=when)
+    table = []
+    for name, (a, z) in PERIODS.items():
+        d = df.loc[a:z] if a else df
+        if len(d) < 20:
+            continue
+        table.append({'period': name, **{k: float(d[k].std() / d['unhedged'].std()) for k in df if k != 'unhedged'},
+                      'dm_vs_key_rate': {k: diebold_mariano(d[k], d['key_rate']) for k in df if k not in ('unhedged', 'key_rate')}})
+    return {'methods': FRONTIER, 'table': table}

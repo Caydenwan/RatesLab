@@ -135,7 +135,7 @@ def _zero_bp(curve, t) -> float:
     return float(curve.zero(min(max(t, 1e-6), curve.times[-1])) * 1e4)
 
 
-def shocklab_section(par: pd.DataFrame) -> dict:
+def shocklab_section(par: pd.DataFrame, learned: list | None = None) -> dict:
     """Everything the browser needs to reprice the bank and the hedge book under any curve shock.
 
     The page applies the same rule as rateslab.irrbb: shifted PV = sum(PV_i * exp(-s(t_i) * 1e-4 * t_i)),
@@ -171,6 +171,7 @@ def shocklab_section(par: pd.DataFrame) -> dict:
     bk = hedging.book()
     inst = [par_bond(curve, m) for m in hedging.HEDGE_TENORS]
     hr = hedging.hedge_ratios(curve, bk, inst, loadings, cov)
+    hr['kr_learned'] = hr['key_rate'] + np.asarray(learned if learned is not None else np.zeros(len(inst)))
 
     def move_shift(t):
         return np.interp(np.asarray(t, float), mgrid, move)
@@ -285,6 +286,24 @@ def readme_tables(site: dict) -> str:
                 f"a fourth factor (median gross notional ${dg['gross_median']['pca4_750'] / 1e6:,.0f}M, 95th percentile "
                 f"${dg['gross_p95']['pca4_750'] / 1e6:,.0f}M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are "
                 "estimated on the evaluation period itself: a benchmark, not a tradable strategy.", '']
+        fr = dg.get('frontier')
+        if fr:
+            cols = ['key_rate', 'min_var_750', 'poet', 'state_varying', 'robust_stressed', 'cvar', 'kr_learned', 'key_rate_6', 'kr6_learned']
+            short = {'key_rate': 'Key rates', 'min_var_750': 'Min-var', 'poet': 'POET', 'state_varying': 'State-varying cov.',
+                     'robust_stressed': 'Robust (stressed)', 'cvar': 'Min-CVaR', 'kr_learned': 'Key rates + learned',
+                     'key_rate_6': 'Key rates, 6 bonds', 'kr6_learned': '6 bonds + learned'}
+            out += ['**Methods from current research** (risk left; same out-of-sample test; four bonds unless stated)', '',
+                    '| Period | ' + ' | '.join(short[c] for c in cols) + ' |', '|---|' + '---:|' * len(cols)]
+            for row in fr['table']:
+                out.append(f"| {row['period']} | " + ' | '.join(f"{row[c]:.2%}" for c in cols) + ' |')
+            full = next(r for r in fr['table'] if r['period'] == 'Full sample')
+            out += ['', 'Diebold-Mariano t vs four-bond key rates, full sample: ' + ', '.join(f"{short[c]} {full['dm_vs_key_rate'][c]:+.1f}" for c in cols[1:]) + '. '
+                    'POET: Fan, Liao and Mincheva (2013). State-varying: kernel-weighted covariance in the 10-year rate volatility, after Pelger and Xiong (2022). '
+                    'Robust: minimises the worse of normal and stressed variance, the stressed covariance taken from the most volatile 63-day window to date. '
+                    'Min-CVaR: Rockafellar and Uryasev (2000). Learned correction: ridge regression of the key-rate-hedged P&L on the hedge bonds\' P&L over the previous '
+                    '750 days, in the spirit of decision-focused learning (Elmachtoub and Grigas 2022; Bertsimas and Kallus 2020). '
+                    'Caveat: every price here comes from one fitted curve, so a regression on realised P&L can partly learn the curve construction itself; '
+                    'the six-bond learned result in particular is an upper bound until tested on bond-level prices.', '']
         rb = dg.get('robustness')
         if rb:
             out += ['**Robustness: other books, rebalancing, costs** (risk left; DM t-statistics, positive means the first hedge is worse)', '',
@@ -335,10 +354,11 @@ def main() -> None:
     pnl.round(2).to_csv(OUT / 'hedge_pnl.csv')
     site['hedging']['diagnostics'] = hedge_diagnostics.summary(par)
     site['hedging']['diagnostics']['robustness'] = hedge_diagnostics.robustness(par)
+    site['hedging']['diagnostics']['frontier'] = hedge_diagnostics.frontier(par)
     print('hedging done')
     site['irrbb'] = irrbb_section(par)
     print('irrbb done')
-    site['shocklab'] = shocklab_section(par)
+    site['shocklab'] = shocklab_section(par, pnl.attrs.get('learned_correction'))
     print('shock lab done')
     (WEB / 'site.json').write_text(json.dumps(site, separators=(',', ':')))
     (OUT / 'summary.json').write_text(json.dumps({k: v for k, v in site.items() if k not in ('curves', 'shocklab')} | {'curves': {k: v for k, v in site['curves'].items() if k not in ('nss_rmse_history',)}}, indent=1))

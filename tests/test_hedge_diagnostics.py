@@ -37,3 +37,12 @@ def test_min_variance_beats_any_hedge_in_its_own_metric():
     for _ in range(200):
         x = h + rng.normal(scale=.1, size=4)
         assert (g + G @ x) @ cov @ (g + G @ x) >= best - 1e-9
+
+
+def test_learned_correction_recovers_a_known_hedge_error():
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(750, 4))
+    true = np.array([.3, -.2, .1, .05])
+    resid = -X @ true + rng.normal(scale=.01, size=750)
+    dh, lam = hedging.learned_correction(resid, X)
+    assert np.allclose(dh, true, atol=.02)

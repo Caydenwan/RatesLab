@@ -14,13 +14,13 @@
 
 **Out-of-sample hedge test** (USD 100 million 20-year level-payment fixed-rate loan pool at 5%; daily P&L from curve moves, 1996-10-02 to 2026-12-04)
 
-| Period | Unhedged | Parallel DV01 (10Y only) | Key-rate DV01 (2/5/10/20Y) | PCA, 3 factors (2/5/10/20Y) | Min-variance, full covariance (2/5/10/20Y) |
-|---|---:|---:|---:|---:|---:|
-| Full sample | $545k | $71k (13.0%) | $9k (1.6%) | $29k (5.4%) | $9k (1.7%) |
-| 2008 crisis | $878k | $128k (14.6%) | $18k (2.1%) | $90k (10.2%) | $18k (2.1%) |
-| 2013 taper tantrum | $564k | $65k (11.6%) | $10k (1.7%) | $10k (1.8%) | $8k (1.5%) |
-| COVID 2020 | $1,105k | $140k (12.7%) | $13k (1.1%) | $30k (2.7%) | $14k (1.2%) |
-| 2022 hiking cycle | $707k | $88k (12.5%) | $8k (1.2%) | $15k (2.1%) | $9k (1.2%) |
+| Period | Unhedged | Parallel DV01 (10Y only) | Key-rate DV01 (2/5/10/20Y) | PCA, 3 factors (2/5/10/20Y) | Min-variance, full covariance (2/5/10/20Y) | Key rates + learned correction (2/5/10/20Y) |
+|---|---:|---:|---:|---:|---:|---:|
+| Full sample | $545k | $71k (13.0%) | $9k (1.6%) | $29k (5.4%) | $9k (1.7%) | $8k (1.5%) |
+| 2008 crisis | $878k | $128k (14.6%) | $18k (2.1%) | $90k (10.2%) | $18k (2.1%) | $17k (2.0%) |
+| 2013 taper tantrum | $564k | $65k (11.6%) | $10k (1.7%) | $10k (1.8%) | $8k (1.5%) | $9k (1.5%) |
+| COVID 2020 | $1,105k | $140k (12.7%) | $13k (1.1%) | $30k (2.7%) | $14k (1.2%) | $13k (1.2%) |
+| 2022 hiking cycle | $707k | $88k (12.5%) | $8k (1.2%) | $15k (2.1%) | $9k (1.2%) | $8k (1.1%) |
 
 Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. Average gross hedge notional: DV01 $115M, key-rate $115M, PCA $116M, min-variance $111M.
 
@@ -38,6 +38,19 @@ Daily P&L standard deviation; in brackets, the risk left as a share of the unhed
 Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): Full sample: min-variance +6.1, PCA +6.1; 2008 crisis: min-variance +0.9, PCA +4.5; 2013 taper tantrum: min-variance -2.9, PCA +1.3.
 
 Average daily trading (sum of absolute changes in hedge notional): key rates $0.45M, full-covariance min-variance $0.44M, 3-factor risk model $0.46M, factor-neutral PCA $0.87M. Also tested (see the diagnostics data): 250, 1,500-day and expanding windows, a fourth factor (median gross notional $124M, 95th percentile $785M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are estimated on the evaluation period itself: a benchmark, not a tradable strategy.
+
+**Methods from current research** (risk left; same out-of-sample test; four bonds unless stated)
+
+| Period | Key rates | Min-var | POET | State-varying cov. | Robust (stressed) | Min-CVaR | Key rates + learned | Key rates, 6 bonds | 6 bonds + learned |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Full sample | 1.59% | 1.67% | 1.68% | 1.84% | 1.71% | 2.11% | 1.51% | 0.74% | 0.28% |
+| 1998 (Aug-Dec) | 2.31% | 2.73% | 2.74% | 2.73% | 2.63% | 3.27% | 2.22% | 1.33% | 0.39% |
+| 2008 crisis | 2.05% | 2.07% | 2.07% | 2.37% | 2.18% | 2.67% | 1.96% | 0.85% | 0.37% |
+| 2013 taper tantrum | 1.72% | 1.48% | 1.48% | 1.89% | 1.56% | 2.04% | 1.51% | 0.68% | 0.14% |
+| COVID 2020 | 1.14% | 1.24% | 1.25% | 1.40% | 1.17% | 1.67% | 1.15% | 0.46% | 0.26% |
+| 2022 hiking cycle | 1.20% | 1.23% | 1.24% | 1.35% | 1.24% | 1.81% | 1.10% | 0.47% | 0.25% |
+
+Diebold-Mariano t vs four-bond key rates, full sample: Min-var +6.1, POET +6.2, State-varying cov. +11.4, Robust (stressed) +8.0, Min-CVaR +9.0, Key rates + learned -7.8, Key rates, 6 bonds -7.3, 6 bonds + learned -8.8. POET: Fan, Liao and Mincheva (2013). State-varying: kernel-weighted covariance in the 10-year rate volatility, after Pelger and Xiong (2022). Robust: minimises the worse of normal and stressed variance, the stressed covariance taken from the most volatile 63-day window to date. Min-CVaR: Rockafellar and Uryasev (2000). Learned correction: ridge regression of the key-rate-hedged P&L on the hedge bonds' P&L over the previous 750 days, in the spirit of decision-focused learning (Elmachtoub and Grigas 2022; Bertsimas and Kallus 2020). Caveat: every price here comes from one fitted curve, so a regression on realised P&L can partly learn the curve construction itself; the six-bond learned result in particular is an upper bound until tested on bond-level prices.
 
 **Robustness: other books, rebalancing, costs** (risk left; DM t-statistics, positive means the first hedge is worse)
 

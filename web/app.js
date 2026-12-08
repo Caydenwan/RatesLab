@@ -2,7 +2,7 @@
 'use strict';
 
 const C = {blue: '#257de0', orange: '#f47230', green: '#00b894', gray: '#8e8e93', purple: '#6a4ce2', ink: '#1d1d1f'};
-const METHOD_COLORS = {unhedged: '#c7c7cc', dv01: C.gray, key_rate: C.blue, pca: C.green, min_var: C.purple};
+const METHOD_COLORS = {unhedged: '#c7c7cc', dv01: C.gray, key_rate: C.blue, pca: C.green, min_var: C.purple, kr_learned: C.orange};
 const SHOCK_COLORS = {parallel_up: '#b23c41', parallel_down: '#1b64be', steepener: C.orange, flattener: C.purple, short_up: '#e8a33d', short_down: C.green};
 const state = {curveView: 'par', period: 'Full sample'};
 let D = null;
