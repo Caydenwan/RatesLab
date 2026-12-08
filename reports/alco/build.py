@@ -158,7 +158,7 @@ def build_html(s) -> str:
 <div class="memo-title">MEMORANDUM</div>
 <table class="memo">
 <tr><td>To</td><td>Asset-Liability Committee (ALCO)</td></tr>
-<tr><td>From</td><td>Yunhao (Cayden) Wan, Treasury and interest rate risk</td></tr>
+<tr><td>From</td><td>Yunhao (Cayden) Wan, independent research</td></tr>
 <tr><td>Date</td><td>{day(s['as_of'])} (Treasury curve close)</td></tr>
 <tr><td>Subject</td><td><b>Interest rate risk in the banking book: the +200 bp shock breaches the outlier test; proposed swap hedge</b></td></tr>
 </table>
