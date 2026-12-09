@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import hedging, irrbb
+from . import hedge_diagnostics, hedging, irrbb
 from .curves import GRID, bootstrap_par, fit_nss, par_yield
 from .risk import par_bond
 from .pca import PCA_TENORS, daily_changes_bp, pca, rolling_explained
@@ -135,7 +135,7 @@ def _zero_bp(curve, t) -> float:
     return float(curve.zero(min(max(t, 1e-6), curve.times[-1])) * 1e4)
 
 
-def shocklab_section(par: pd.DataFrame) -> dict:
+def shocklab_section(par: pd.DataFrame, learned: list | None = None) -> dict:
     """Everything the browser needs to reprice the bank and the hedge book under any curve shock.
 
     The page applies the same rule as rateslab.irrbb: shifted PV = sum(PV_i * exp(-s(t_i) * 1e-4 * t_i)),
@@ -165,10 +165,13 @@ def shocklab_section(par: pd.DataFrame) -> dict:
 
     # Hedge book on today's curve, with today's hedge ratios (PCA on the last 750 days)
     clean = par.dropna(subset=PCA_TENORS)
-    loadings = pca((clean[PCA_TENORS].diff() * 1e4).iloc[-hedging.PCA_WINDOW:])['loadings']
+    window = (clean[PCA_TENORS].diff() * 1e4).iloc[-hedging.PCA_WINDOW:]
+    loadings = pca(window)['loadings']
+    cov = np.cov(window.to_numpy(), rowvar=False)
     bk = hedging.book()
     inst = [par_bond(curve, m) for m in hedging.HEDGE_TENORS]
-    hr = hedging.hedge_ratios(curve, bk, inst, loadings)
+    hr = hedging.hedge_ratios(curve, bk, inst, loadings, cov)
+    hr['kr_learned'] = hr['key_rate'] + np.asarray(learned if learned is not None else np.zeros(len(inst)))
 
     def move_shift(t):
         return np.interp(np.asarray(t, float), mgrid, move)
@@ -259,8 +262,69 @@ def readme_tables(site: dict) -> str:
         out.append(f"| {period} | " + ' | '.join(cells) + ' |')
     gross = {x['method']: x['gross_hedge'] for x in h['summary'] if x['period'] == 'Full sample'}
     out += ['', 'Daily P&L standard deviation; in brackets, the risk left as a share of the unhedged standard deviation. '
-            f"Average gross hedge notional: DV01 ${gross['dv01'] / 1e6:,.0f}M, key-rate ${gross['key_rate'] / 1e6:,.0f}M, PCA ${gross['pca'] / 1e6:,.0f}M.", '',
-            f"**IRRBB, stylized $10B bank** (curve as of {i['as_of']}; Tier 1 {fmt_money(i['tier1'])})", '',
+            f"Average gross hedge notional: DV01 ${gross['dv01'] / 1e6:,.0f}M, key-rate ${gross['key_rate'] / 1e6:,.0f}M, PCA ${gross['pca'] / 1e6:,.0f}M, "
+            f"min-variance ${gross['min_var'] / 1e6:,.0f}M.", '']
+    dg = h.get('diagnostics')
+    if dg:
+        cols = ['key_rate', 'min_var_750', 'mv_factor3', 'mv_factor1', 'pca3_750', 'pca3_oracle', 'pca3_neutral_then_mv']
+        short = {'key_rate': 'Key rates', 'min_var_750': 'Min-var, full cov.', 'mv_factor3': 'Min-var, 3-factor risk model',
+                 'mv_factor1': 'Min-var, 1-factor risk model', 'pca3_750': 'PCA factor-neutral (published)',
+                 'pca3_oracle': 'PCA factor-neutral, look-ahead', 'pca3_neutral_then_mv': 'PCA factor-neutral + spare d.o.f. on variance'}
+        out += ['**Why the PCA hedge leaves more risk, and what fixes it** (risk left, share of the unhedged daily standard deviation; '
+                '750-day windows; risk models are k factors plus specific variance per tenor)', '',
+                '| Period | ' + ' | '.join(short[c] for c in cols) + ' |', '|---|' + '---:|' * len(cols)]
+        for row in dg['table']:
+            out.append(f"| {row['period']} | " + ' | '.join(f"{row[c]:.1%}" for c in cols) + ' |')
+        dm = {row['period']: row for row in dg['table']}
+        out += ['', 'Diebold-Mariano t-statistics on squared hedged P&L (Newey-West, 10 lags; positive means worse than key rates): '
+                + '; '.join(f"{p}: min-variance {dm[p]['dm_vs_key_rate']['min_var_750']:+.1f}, PCA {dm[p]['dm_vs_key_rate']['pca3_750']:+.1f}"
+                            for p in ('Full sample', '2008 crisis', '2013 taper tantrum')) + '.']
+        tv = dg['turnover_per_day']
+        out += ['', f"Average daily trading (sum of absolute changes in hedge notional): key rates ${tv['key_rate'] / 1e6:.2f}M, "
+                f"full-covariance min-variance ${tv['min_var_750'] / 1e6:.2f}M, 3-factor risk model ${tv['mv_factor3'] / 1e6:.2f}M, "
+                f"factor-neutral PCA ${tv['pca3_750'] / 1e6:.2f}M. Also tested (see the diagnostics data): 250, 1,500-day and expanding windows, "
+                f"a fourth factor (median gross notional ${dg['gross_median']['pca4_750'] / 1e6:,.0f}M, 95th percentile "
+                f"${dg['gross_p95']['pca4_750'] / 1e6:,.0f}M per $100M book), Nelson-Siegel factor durations and an EWMA covariance. Look-ahead loadings are "
+                "estimated on the evaluation period itself: a benchmark, not a tradable strategy.", '']
+        fr = dg.get('frontier')
+        if fr:
+            cols = ['key_rate', 'min_var_750', 'poet', 'state_varying', 'robust_stressed', 'cvar', 'kr_learned', 'key_rate_6', 'kr6_learned']
+            short = {'key_rate': 'Key rates', 'min_var_750': 'Min-var', 'poet': 'POET', 'state_varying': 'State-varying cov.',
+                     'robust_stressed': 'Robust (stressed)', 'cvar': 'Min-CVaR', 'kr_learned': 'Key rates + learned',
+                     'key_rate_6': 'Key rates, 6 bonds', 'kr6_learned': '6 bonds + learned'}
+            out += ['**Methods from current research** (risk left; same out-of-sample test; four bonds unless stated)', '',
+                    '| Period | ' + ' | '.join(short[c] for c in cols) + ' |', '|---|' + '---:|' * len(cols)]
+            for row in fr['table']:
+                out.append(f"| {row['period']} | " + ' | '.join(f"{row[c]:.2%}" for c in cols) + ' |')
+            full = next(r for r in fr['table'] if r['period'] == 'Full sample')
+            out += ['', 'Diebold-Mariano t vs four-bond key rates, full sample: ' + ', '.join(f"{short[c]} {full['dm_vs_key_rate'][c]:+.1f}" for c in cols[1:]) + '. '
+                    'POET: Fan, Liao and Mincheva (2013). State-varying: kernel-weighted covariance in the 10-year rate volatility, after Pelger and Xiong (2022). '
+                    'Robust: minimises the worse of normal and stressed variance, the stressed covariance taken from the most volatile 63-day window to date. '
+                    'Min-CVaR: Rockafellar and Uryasev (2000). Learned correction: ridge regression of the key-rate-hedged P&L on the hedge bonds\' P&L over the previous '
+                    '750 days, in the spirit of decision-focused learning (Elmachtoub and Grigas 2022; Bertsimas and Kallus 2020). '
+                    'Checks: a constant correction equal to the average learned one does almost as well '
+                    f"({full['kr_avg_correction']:.2%}, look-ahead), so the gain is a stable fix to the key-rate approximation rather than regime learning. "
+                    f"The six-bond gain is partly mechanical: the curve is bootstrapped from the benchmark yields, so bonds at 3 and 7 years span its moves. "
+                    f"Off the nodes, four bonds leave {full['key_rate_4_off']:.2%} and six {full['key_rate_6_off']:.2%}. "
+                    'Every price comes from one fitted curve, so the learned and six-bond results are upper bounds until tested on bond-level prices.', '']
+        rb = dg.get('robustness')
+        if rb:
+            out += ['**Robustness: other books, rebalancing, costs** (risk left; DM t-statistics, positive means the first hedge is worse)', '',
+                    '| Book | Period | Key rates | Min-variance | PCA factor-neutral | DM min-var vs key rates | DM PCA vs min-var |',
+                    '|---|---|---:|---:|---:|---:|---:|']
+            for x in rb['books']:
+                out.append(f"| {x['book']} | {x['period']} | {x['key_rate']:.1%} | {x['min_var']:.1%} | {x['pca']:.1%} | "
+                           f"{x['dm_min_var_vs_key_rate']:+.1f} | {x['dm_pca_vs_min_var']:+.1f} |")
+            rv, cs = rb['rebalance_every_days'], rb['costs']
+            out += ['', 'Books with cash flows beyond 20 years cannot be hedged well by any method here: the hedge bonds and the PCA tenors stop '
+                    'at 20 years (the 30-year series has a gap in 2002-2006). Base book rebalanced every 5 days: key rates '
+                    f"{rv[5]['key_rate']:.1%}, min-variance {rv[5]['min_var']:.1%}, PCA {rv[5]['pca']:.1%}; every 21 days: "
+                    f"{rv[21]['key_rate']:.1%}, {rv[21]['min_var']:.1%}, {rv[21]['pca']:.1%}. At {rb['cost_bp']:g} bp of notional per unit traded, "
+                    f"annual trading cost is ${cs['key_rate']['cost_per_year'] / 1e3:,.0f}k for key rates, ${cs['min_var']['cost_per_year'] / 1e3:,.0f}k "
+                    f"for min-variance and ${cs['pca']['cost_per_year'] / 1e3:,.0f}k for PCA, against annual residual volatility of "
+                    f"${cs['key_rate']['residual_sd_per_year'] / 1e3:,.0f}k, ${cs['min_var']['residual_sd_per_year'] / 1e3:,.0f}k and "
+                    f"${cs['pca']['residual_sd_per_year'] / 1e3:,.0f}k.", '']
+    out += [f"**IRRBB, stylized $10B bank** (curve as of {i['as_of']}; Tier 1 {fmt_money(i['tier1'])})", '',
             '| Basel shock | Delta EVE | % of Tier 1 | Delta NII (12 months) |', '|---|---:|---:|---:|']
     for row in i['table']:
         out.append(f"| {row['name']} | {fmt_money(row['delta_eve'])} | {row['delta_eve_pct_tier1']:.1%} | {fmt_money(row['delta_nii'])} |")
@@ -291,10 +355,13 @@ def main() -> None:
     print('pca done')
     site['hedging'], pnl = hedge_section(par)
     pnl.round(2).to_csv(OUT / 'hedge_pnl.csv')
+    site['hedging']['diagnostics'] = hedge_diagnostics.summary(par)
+    site['hedging']['diagnostics']['robustness'] = hedge_diagnostics.robustness(par)
+    site['hedging']['diagnostics']['frontier'] = hedge_diagnostics.frontier(par)
     print('hedging done')
     site['irrbb'] = irrbb_section(par)
     print('irrbb done')
-    site['shocklab'] = shocklab_section(par)
+    site['shocklab'] = shocklab_section(par, pnl.attrs.get('learned_correction'))
     print('shock lab done')
     (WEB / 'site.json').write_text(json.dumps(site, separators=(',', ':')))
     (OUT / 'summary.json').write_text(json.dumps({k: v for k, v in site.items() if k not in ('curves', 'shocklab')} | {'curves': {k: v for k, v in site['curves'].items() if k not in ('nss_rmse_history',)}}, indent=1))
